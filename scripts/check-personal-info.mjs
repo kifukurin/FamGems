@@ -19,10 +19,11 @@ if (words.length === 0) {
 }
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28 });
-const matches = (text) => {
-  const lower = text.toLowerCase();
-  return words.some((w) => lower.includes(w));
-};
+// Whole-word matching: a short word like "ann" must not match "annual".
+// A match must not have a letter or digit directly before or after it.
+const escape = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const patterns = words.map((w) => new RegExp(`(?<![\\p{L}\\p{N}])${escape(w)}(?![\\p{L}\\p{N}])`, "iu"));
+const matches = (text) => patterns.some((p) => p.test(text));
 
 let problems = 0;
 
