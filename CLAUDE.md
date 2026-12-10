@@ -1,0 +1,37 @@
+# Family memories app: rules for anyone changing this code
+This repository is PUBLIC. Never add names, emails, the family name,
+children's names, the domain, photos, or any keys. Those live only in
+Vercel/GitHub secrets or the database. Jobs log counts, never contents.
+Commits must use a no-reply author email.
+
+## Privacy rules (never weaken these)
+- Invite-only. Public sign-up stays OFF. No code may create a family
+  except the one-time setup script.
+- Only family members see anything. Viewers see only memories marked
+  "family"; owners and editors see all.
+- Owner edits/deletes anything; editors only their own memories; viewers nothing.
+- Only the owner invites or removes members. The last owner can't be removed.
+- Login is by 6-digit email code only. No sign-in links in any email.
+- Photo files follow their memory's rules. Signed links expire in 10 min.
+- Location/EXIF data is stripped on the device before upload.
+
+## The real family project ("memories-family")
+- ONLY two things may touch it: the approved GitHub release pipeline
+  (database releases and the nightly job, behind the owner's Approve),
+  and the one-time setup script, which the owner runs themselves.
+- Never connect to it, query it, or run scripts or tests against it
+  from anywhere else, including a developer's or AI assistant's session.
+  Development and tests use "memories-test" or a local database.
+
+## How to change things
+- Privacy is enforced in the database (Row-Level Security), not just the UI.
+- Every database change is a migration file in supabase/migrations/,
+  with privacy tests added or updated in the same change.
+- Migrations must be backward-compatible: the currently live app must
+  keep working after the migration runs. Add first; remove or rename
+  only in a later change, once no live code uses the old thing.
+- GitHub Actions connects to Supabase via the session pooler (IPv4).
+- All checks must pass before merging; never disable or skip tests.
+- The full plan is in docs/PLAN.md.
+
+@AGENTS.md
