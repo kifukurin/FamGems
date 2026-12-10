@@ -34,9 +34,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Scans the WHOLE history every time (the repo is small). Output is
+      # redacted, so a found key is never printed in this public log.
+      - name: Scan all history for keys and passwords
+        run: |
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.24.3 \
+            git /repo --redact --verbose --exit-code 1
 
   build:
     name: build
