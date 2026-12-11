@@ -25,6 +25,8 @@ Commits must use a no-reply author email.
 
 ## How to change things
 - Privacy is enforced in the database (Row-Level Security), not just the UI.
+- Never put "use cache" on anything that reads personal data or the login;
+  one person's data must never be served to another.
 - Every database change is a migration file in supabase/migrations/,
   with privacy tests added or updated in the same change.
 - Migrations must be backward-compatible: the currently live app must
