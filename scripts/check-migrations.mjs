@@ -62,7 +62,8 @@ const RISKY = [
 for (const file of added.filter((f) => f.endsWith(".sql"))) {
   const lines = readFileSync(file, "utf8").split("\n");
   lines.forEach((raw, i) => {
-    const code = raw.split("--")[0];
+    // Ignore comments and quoted names/text, e.g. a policy called "owners rename ...".
+    const code = raw.split("--")[0].replace(/"[^"]*"|'[^']*'/g, "''");
     if (/--\s*safe:\s*\S/.test(raw)) return;
     for (const [re, what] of RISKY) {
       if (re.test(code)) {
