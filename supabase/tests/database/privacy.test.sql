@@ -1,0 +1,296 @@
+-- Privacy tests: pretend people try to see and change things they should
+-- and shouldn't. Runs inside a transaction that is rolled back, so nothing
+-- is kept. Run with: npx supabase test db
+begin;
+create extension if not exists pgtap with schema extensions;
+select no_plan();
+
+-------------------------------------------------------------------------------
+-- Pretend people and data (created as the database admin)
+-------------------------------------------------------------------------------
+-- Fixed ids make the tests readable:
+--   o = owner, e = editor, v = viewer, r = viewer who gets removed,
+--   s = stranger (signed in, no family), x = owner of ANOTHER family,
+--   i = invited (valid invite), l = late (expired invite), u = used invite
+insert into auth.users (id, email) values
+  ('00000000-0000-0000-0000-00000000000a', 'owner@example.test'),
+  ('00000000-0000-0000-0000-00000000000e', 'editor@example.test'),
+  ('00000000-0000-0000-0000-00000000000b', 'viewer@example.test'),
+  ('00000000-0000-0000-0000-00000000000c', 'removed@example.test'),
+  ('00000000-0000-0000-0000-00000000000d', 'stranger@example.test'),
+  ('00000000-0000-0000-0000-0000000000f0', 'other-owner@example.test'),
+  ('00000000-0000-0000-0000-0000000000a1', 'invited@example.test'),
+  ('00000000-0000-0000-0000-0000000000a2', 'late@example.test'),
+  ('00000000-0000-0000-0000-0000000000a3', 'used@example.test');
+
+-- Family F (ours) via the one-time setup; family G (someone else's) directly.
+select is(
+  private.setup_family('00000000-0000-0000-0000-00000000000a', 'Test family') is not null,
+  true, 'setup creates the first family and its owner');
+select throws_ok(
+  $$ select private.setup_family('00000000-0000-0000-0000-00000000000d', 'Second') $$,
+  'P0001', null, 'setup refuses to run a second time');
+
+create temp table t as select
+  (select id from public.families limit 1) as f,
+  '10000000-0000-0000-0000-000000000000'::uuid as g;
+grant select on t to authenticated, anon;
+
+insert into public.families (id, name) values ((select g from t), 'Other family');
+insert into public.family_members (family_id, user_id, role) values
+  ((select f from t), '00000000-0000-0000-0000-00000000000e', 'editor'),
+  ((select f from t), '00000000-0000-0000-0000-00000000000b', 'viewer'),
+  ((select f from t), '00000000-0000-0000-0000-00000000000c', 'viewer'),
+  ((select g from t), '00000000-0000-0000-0000-0000000000f0', 'owner');
+
+insert into public.children (id, family_id, name, birthdate) values
+  ('20000000-0000-0000-0000-000000000001', (select f from t), 'Child F', '2025-01-01'),
+  ('20000000-0000-0000-0000-000000000002', (select g from t), 'Child G', '2025-01-01');
+
+insert into public.memories (id, family_id, author_id, memory_date, note, visibility) values
+  ('30000000-0000-0000-0000-00000000000a', (select f from t), '00000000-0000-0000-0000-00000000000a', '2026-01-01', 'private by owner', 'private'),
+  ('30000000-0000-0000-0000-00000000000b', (select f from t), '00000000-0000-0000-0000-00000000000a', '2026-01-02', 'family by owner', 'family'),
+  ('30000000-0000-0000-0000-00000000000c', (select f from t), '00000000-0000-0000-0000-00000000000e', '2026-01-03', 'family by editor', 'family'),
+  ('30000000-0000-0000-0000-00000000000d', (select g from t), '00000000-0000-0000-0000-0000000000f0', '2026-01-04', 'other family', 'family');
+
+insert into public.photos (id, memory_id, storage_path) values
+  ('40000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-00000000000a',
+   (select f from t) || '/30000000-0000-0000-0000-00000000000a/p1.jpg'),
+  ('40000000-0000-0000-0000-00000000000b', '30000000-0000-0000-0000-00000000000b',
+   (select f from t) || '/30000000-0000-0000-0000-00000000000b/p2.jpg');
+insert into storage.objects (bucket_id, name) values
+  ('photos', (select f from t) || '/30000000-0000-0000-0000-00000000000a/p1.jpg'),
+  ('photos', (select f from t) || '/30000000-0000-0000-0000-00000000000b/p2.jpg');
+
+insert into public.invitations (family_id, email, role, expires_at, accepted_at) values
+  ((select f from t), 'invited@example.test', 'viewer', now() + interval '7 days', null),
+  ((select f from t), 'late@example.test', 'viewer', now() - interval '1 day', null),
+  ((select f from t), 'used@example.test', 'viewer', now() + interval '7 days', now());
+
+-- Switch to "signed in as <id>" or "not signed in".
+-- Runs a change and returns how many rows it touched (0 = blocked by the rules).
+create function pg_temp.changed(q text) returns int language plpgsql as $f$
+declare n int;
+begin
+  execute q;
+  get diagnostics n = row_count;
+  return n;
+end $f$;
+
+create function pg_temp.as_user(uid uuid) returns void language sql as $$
+  select set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
+  select set_config('role', 'authenticated', true);
+$$;
+create function pg_temp.as_anon() returns void language sql as $$
+  select set_config('request.jwt.claims', '{"role":"anon"}', true);
+  select set_config('role', 'anon', true);
+$$;
+create function pg_temp.as_admin() returns void language sql as $$
+  select set_config('role', 'postgres', true);
+$$;
+
+-------------------------------------------------------------------------------
+-- Every table is protected
+-------------------------------------------------------------------------------
+select is(
+  (select count(*)::int from pg_tables where schemaname = 'public' and not rowsecurity),
+  0, 'every table in the app has privacy rules switched on');
+select is(
+  (select public from storage.buckets where id = 'photos'),
+  false, 'the photos bucket is private');
+
+-------------------------------------------------------------------------------
+-- Not signed in: nothing
+-------------------------------------------------------------------------------
+select pg_temp.as_anon();
+select throws_ok($$ select count(*) from public.memories $$, '42501', null, 'anon: cannot read memories');
+select throws_ok($$ select count(*) from public.families $$, '42501', null, 'anon: cannot read families');
+select throws_ok($$ select count(*) from public.photos $$, '42501', null, 'anon: cannot read photos');
+select is((select count(*)::int from storage.objects where bucket_id = 'photos'), 0, 'anon: sees no photo files');
+select throws_ok($$ select public.accept_invitation() $$, '42501', null, 'anon: cannot accept invitations');
+select pg_temp.as_admin();
+
+-------------------------------------------------------------------------------
+-- Stranger (signed in, not in any family): nothing, and can't get in
+-------------------------------------------------------------------------------
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+select is((select count(*)::int from public.families), 0, 'stranger: sees no families');
+select is((select count(*)::int from public.family_members), 0, 'stranger: sees no members');
+select is((select count(*)::int from public.children), 0, 'stranger: sees no children');
+select is((select count(*)::int from public.memories), 0, 'stranger: sees no memories');
+select is((select count(*)::int from public.photos), 0, 'stranger: sees no photos');
+select is((select count(*)::int from storage.objects where bucket_id = 'photos'), 0, 'stranger: sees no photo files');
+select is((select count(*)::int from public.invitations), 0, 'stranger: sees no invitations');
+select throws_ok($$ insert into public.families (name) values ('Mine') $$, '42501', null,
+  'stranger: cannot create a family');
+select throws_ok(
+  $$ insert into public.family_members (family_id, user_id, role)
+     values ((select f from t), '00000000-0000-0000-0000-00000000000d', 'owner') $$,
+  '42501', null, 'stranger: cannot add themselves to a family');
+select throws_ok($$ select public.accept_invitation() $$, 'P0002', null,
+  'stranger: has no invitation to accept');
+select throws_ok($$ select private.setup_family('00000000-0000-0000-0000-00000000000d', 'x') $$,
+  '42501', null, 'stranger: cannot run the one-time setup');
+select throws_ok($$ select count(*) from public.heartbeats $$, '42501', null,
+  'signed-in people cannot read heartbeats');
+select throws_ok($$ insert into public.heartbeats (source) values ('x') $$, '42501', null,
+  'signed-in people cannot write heartbeats');
+select pg_temp.as_admin();
+
+-------------------------------------------------------------------------------
+-- Owner: sees everything in their family, nothing in others
+-------------------------------------------------------------------------------
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select is((select count(*)::int from public.memories), 3, 'owner: sees all 3 of their family''s memories');
+select is((select count(*)::int from public.memories where family_id = (select g from t)), 0,
+  'owner: sees nothing from another family');
+select is((select count(*)::int from public.photos), 2, 'owner: sees both photos');
+select is((select count(*)::int from storage.objects where bucket_id = 'photos'), 2, 'owner: can open both photo files');
+select is((select count(*)::int from public.invitations), 3, 'owner: sees invitations');
+select is(
+  pg_temp.changed($q$ update public.memories set note = 'owner edit' where id = '30000000-0000-0000-0000-00000000000c' $q$), 1, 'owner: can edit the editor''s memory');
+select throws_ok(
+  $$ insert into public.memories (family_id, author_id, memory_date) values
+     ((select g from t), '00000000-0000-0000-0000-00000000000a', '2026-02-01') $$,
+  '42501', null, 'owner: cannot post into another family');
+select throws_ok(
+  $$ update public.memories set family_id = (select g from t) where id = '30000000-0000-0000-0000-00000000000b' $$,
+  null, null, 'owner: cannot move a memory to another family');
+select throws_ok(
+  $$ insert into public.memory_children (memory_id, child_id) values
+     ('30000000-0000-0000-0000-00000000000b', '20000000-0000-0000-0000-000000000002') $$,
+  'P0001', null, 'owner: cannot tag a child from another family');
+select throws_ok(
+  $$ insert into public.invitations (family_id, email, role, invited_by) values
+     ((select f from t), 'someone@example.test', 'owner', '00000000-0000-0000-0000-00000000000a') $$,
+  '23514', null, 'owner: cannot invite someone as a second owner');
+select lives_ok(
+  $$ insert into public.invitations (family_id, email, role, invited_by) values
+     ((select f from t), 'grandma@example.test', 'viewer', '00000000-0000-0000-0000-00000000000a') $$,
+  'owner: can invite a viewer');
+select throws_ok(
+  $$ insert into public.photos (memory_id, storage_path) values
+     ('30000000-0000-0000-0000-00000000000b', 'somewhere/else.jpg') $$,
+  'P0001', null, 'owner: photo files must live under their family and memory');
+select pg_temp.as_admin();
+
+-------------------------------------------------------------------------------
+-- Editor: sees all, posts as themselves, changes only their own
+-------------------------------------------------------------------------------
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
+select is((select count(*)::int from public.memories), 3, 'editor: sees all 3 memories, including private');
+select lives_ok(
+  $$ insert into public.memories (family_id, author_id, memory_date, note) values
+     ((select f from t), '00000000-0000-0000-0000-00000000000e', '2026-02-01', 'editor post') $$,
+  'editor: can post a memory as themselves');
+select is((select visibility from public.memories where note = 'editor post'), 'private',
+  'new memories are private unless Family is chosen');
+select throws_ok(
+  $$ insert into public.memories (family_id, author_id, memory_date) values
+     ((select f from t), '00000000-0000-0000-0000-00000000000a', '2026-02-01') $$,
+  '42501', null, 'editor: cannot post pretending to be someone else');
+select is(
+  pg_temp.changed($q$ update public.memories set note = 'hacked' where id = '30000000-0000-0000-0000-00000000000b' $q$), 0, 'editor: cannot edit the owner''s memory');
+select is(
+  pg_temp.changed($q$ delete from public.memories where id = '30000000-0000-0000-0000-00000000000b' $q$), 0, 'editor: cannot delete the owner''s memory');
+select is(
+  pg_temp.changed($q$ update public.memories set note = 'my edit' where id = '30000000-0000-0000-0000-00000000000c' $q$), 1, 'editor: can edit their own memory');
+select throws_ok(
+  $$ insert into public.photos (memory_id, storage_path) values
+     ('30000000-0000-0000-0000-00000000000b',
+      (select f from t) || '/30000000-0000-0000-0000-00000000000b/x.jpg') $$,
+  '42501', null, 'editor: cannot add photos to the owner''s memory');
+select is((select count(*)::int from public.invitations), 0, 'editor: cannot see invitations');
+select throws_ok(
+  $$ insert into public.invitations (family_id, email, role, invited_by) values
+     ((select f from t), 'x@example.test', 'viewer', '00000000-0000-0000-0000-00000000000e') $$,
+  '42501', null, 'editor: cannot invite');
+select is(
+  pg_temp.changed($q$ delete from public.family_members where user_id = '00000000-0000-0000-0000-00000000000b' $q$), 0, 'editor: cannot remove members');
+select pg_temp.as_admin();
+
+-------------------------------------------------------------------------------
+-- Viewer: sees only "family" memories and their photos; changes nothing
+-------------------------------------------------------------------------------
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+select results_eq(
+  $$ select id from public.memories where family_id = (select f from t) order by memory_date $$,
+  $$ values ('30000000-0000-0000-0000-00000000000b'::uuid), ('30000000-0000-0000-0000-00000000000c'::uuid) $$,
+  'viewer: sees only the two family memories, not the private one');
+select results_eq(
+  $$ select id from public.photos $$,
+  $$ values ('40000000-0000-0000-0000-00000000000b'::uuid) $$,
+  'viewer: sees only the photo of the family memory');
+select results_eq(
+  $$ select name from storage.objects where bucket_id = 'photos' $$,
+  $$ select (select f from t) || '/30000000-0000-0000-0000-00000000000b/p2.jpg' $$,
+  'viewer: can open only the family memory''s photo file');
+select is((select count(*)::int from public.memories where family_id = (select g from t)), 0,
+  'viewer: sees nothing from another family');
+select is((select count(*)::int from public.children), 1, 'viewer: sees only their own family''s child');
+select throws_ok(
+  $$ insert into public.memories (family_id, author_id, memory_date) values
+     ((select f from t), '00000000-0000-0000-0000-00000000000b', '2026-02-01') $$,
+  '42501', null, 'viewer: cannot post');
+select is(
+  pg_temp.changed($q$ update public.memories set note = 'x' where id = '30000000-0000-0000-0000-00000000000b' $q$), 0, 'viewer: cannot edit');
+select is(
+  pg_temp.changed($q$ delete from public.memories where id = '30000000-0000-0000-0000-00000000000b' $q$), 0, 'viewer: cannot delete');
+-- Supabase blocks raw deletes unless this flag is on (its photo service turns it on);
+-- turn it on here so the privacy rules alone decide.
+select set_config('storage.allow_delete_query', 'true', true);
+select is(
+  pg_temp.changed($q$ delete from storage.objects where bucket_id = 'photos' $q$), 0, 'viewer: cannot delete photo files');
+select set_config('storage.allow_delete_query', 'false', true);
+select is(
+  pg_temp.changed($q$ update public.family_members set role = 'owner'
+              where user_id = '00000000-0000-0000-0000-00000000000b' $q$), 0, 'viewer: cannot promote themselves');
+select throws_ok(
+  $$ insert into public.invitations (family_id, email, role, invited_by) values
+     ((select f from t), 'x@example.test', 'viewer', '00000000-0000-0000-0000-00000000000b') $$,
+  '42501', null, 'viewer: cannot invite');
+select pg_temp.as_admin();
+
+-------------------------------------------------------------------------------
+-- Removing a member: access ends immediately
+-------------------------------------------------------------------------------
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+select is((select count(*)::int from public.memories), 2, 'before removal: member sees family memories');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select is(
+  pg_temp.changed($q$ delete from public.family_members where user_id = '00000000-0000-0000-0000-00000000000c' $q$), 1, 'owner: can remove a member');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+select is((select count(*)::int from public.memories), 0, 'after removal: sees no memories');
+select is((select count(*)::int from public.families), 0, 'after removal: sees no family');
+select is((select count(*)::int from storage.objects where bucket_id = 'photos'), 0, 'after removal: can open no photo files');
+select pg_temp.as_admin();
+
+-------------------------------------------------------------------------------
+-- The last owner can't be removed or demoted
+-------------------------------------------------------------------------------
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select throws_ok(
+  $$ delete from public.family_members where user_id = '00000000-0000-0000-0000-00000000000a' $$,
+  'P0001', null, 'the last owner cannot be removed');
+select throws_ok(
+  $$ update public.family_members set role = 'viewer' where user_id = '00000000-0000-0000-0000-00000000000a' $$,
+  'P0001', null, 'the last owner cannot be demoted');
+select pg_temp.as_admin();
+
+-------------------------------------------------------------------------------
+-- Invitations: valid once, only for the invited email, and they expire
+-------------------------------------------------------------------------------
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+select is((select count(*)::int from public.memories), 0, 'invited person: sees nothing before accepting');
+select is(public.accept_invitation(), (select f from t), 'invited person: accepting joins the right family');
+select is((select count(*)::int from public.memories), 2, 'invited person: now sees the family memories (as a viewer)');
+select throws_ok($$ select public.accept_invitation() $$, 'P0002', null, 'an invitation works only once');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a2');
+select throws_ok($$ select public.accept_invitation() $$, 'P0002', null, 'an expired invitation does not work');
+select is((select count(*)::int from public.memories), 0, 'expired invitation: still sees nothing');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a3');
+select throws_ok($$ select public.accept_invitation() $$, 'P0002', null, 'an already-used invitation does not work');
+select pg_temp.as_admin();
+
+select * from finish();
+rollback;

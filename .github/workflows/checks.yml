@@ -58,3 +58,33 @@ jobs:
           # live in Vercel (test project for previews, family for production).
           NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_placeholder
+
+  # The privacy tests: a throwaway database is built from the migrations
+  # inside GitHub, then pretend people try to see or change what they shouldn't.
+  db-tests:
+    name: db-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Start a throwaway database
+        run: npx supabase start -x studio,imgproxy,edge-runtime,logflare,vector,realtime,supavisor,postgres-meta,mailpit
+      - name: Run the privacy tests
+        run: npx supabase test db
+
+  # Flags database changes that remove or rename things, or edit old migrations.
+  migration-check:
+    name: migration-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Look for risky database changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node scripts/check-migrations.mjs "$BASE"
