@@ -1,0 +1,142 @@
+# Database release. Runs after every change reaches main.
+#
+#   1. plan            Are there database changes the family project hasn't had yet?
+#   2. test-project    If so, apply them to the TEST project first.
+#   3. family-project  Then, after the owner taps Approve: back up the family
+#                      project to the private R2 bucket, and apply them there.
+#   4. db-release      The single result Vercel waits for before the new app
+#                      goes live. Passes when nothing was needed, or when the
+#                      family project was updated successfully.
+#
+# Connections use each project's session-pooler address (IPv4).
+# Logs show counts and file names only, never data.
+name: db-release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+# One release at a time, in order. Never cancel one halfway.
+concurrency:
+  group: db-release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      needed: ${{ steps.plan.outputs.needed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Compare with the last successful release
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release-db.yml/runs?branch=main&status=success&per_page=1" \
+            --jq '.workflow_runs[0].head_sha // ""')
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            needed=true; echo "Started by hand: releasing."
+          elif [ -z "$last" ] || ! git cat-file -e "$last^{commit}" 2>/dev/null; then
+            needed=true; echo "No earlier successful release: releasing."
+          elif git diff --quiet "$last" HEAD -- supabase/migrations; then
+            needed=false; echo "No database changes since the last release."
+          else
+            needed=true; echo "Database changes found:"; git diff --name-only "$last" HEAD -- supabase/migrations
+          fi
+          echo "needed=$needed" >> "$GITHUB_OUTPUT"
+
+  test-project:
+    needs: plan
+    if: needs.plan.outputs.needed == 'true'
+    runs-on: ubuntu-latest
+    environment: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check public sign-up is off
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: scripts/check-signup-off.sh
+      - name: Apply database changes to the test project
+        env:
+          DB_URL: ${{ secrets.DB_URL }}
+        run: npx supabase db push --remote="$DB_URL" --skip-vault --yes
+
+  family-project:
+    needs: test-project
+    runs-on: ubuntu-latest
+    # The "production" environment requires the owner's Approve, and only
+    # main may use it. Its secrets are not available until approved.
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check public sign-up is off
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: scripts/check-signup-off.sh
+      - name: Back up the family project to R2 first
+        env:
+          DB_URL: ${{ secrets.DB_URL }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          set -euo pipefail
+          for v in R2_ACCOUNT_ID R2_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+            [ -n "${!v}" ] || { echo "Missing backup setting: $v. Not releasing without a backup."; exit 1; }
+          done
+          mkdir -p backup
+          npx supabase db dump --remote="$DB_URL" --role-only -f backup/roles.sql
+          npx supabase db dump --remote="$DB_URL" -f backup/schema.sql
+          npx supabase db dump --remote="$DB_URL" --data-only --use-copy -f backup/data.sql
+          name="pre-release/$(date -u +%Y-%m-%dT%H%M%SZ)-${GITHUB_SHA::7}.tar.gz"
+          tar czf backup.tar.gz -C backup .
+          aws s3 cp backup.tar.gz "s3://$R2_BUCKET/$name" \
+            --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" --only-show-errors
+          echo "Backup saved: $name ($(stat -c %s backup.tar.gz) bytes)"
+          rm -rf backup backup.tar.gz
+      - name: Apply database changes to the family project
+        env:
+          DB_URL: ${{ secrets.DB_URL }}
+        run: npx supabase db push --remote="$DB_URL" --skip-vault --yes
+
+  # Vercel's Deployment Checks wait for this job.
+  db-release:
+    needs: [plan, test-project, family-project]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Result
+        env:
+          NEEDED: ${{ needs.plan.outputs.needed }}
+          PLAN: ${{ needs.plan.result }}
+          FAMILY: ${{ needs.family-project.result }}
+        run: |
+          if [ "$PLAN" != "success" ]; then echo "Planning failed."; exit 1; fi
+          if [ "$NEEDED" = "false" ]; then echo "No database changes needed."; exit 0; fi
+          if [ "$FAMILY" = "success" ]; then echo "Family project updated."; exit 0; fi
+          echo "The family project was not updated ($FAMILY). The new app must not go live."; exit 1

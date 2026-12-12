@@ -7,3 +7,19 @@ This page is filled in as each key is created (Steps 0–7 of docs/PLAN.md).
 |---|---|---|---|
 | `PERSONAL_WORDS` | GitHub → Settings → Secrets and variables → Actions | Personal words the `personal-info` check blocks (one per line) | Edit the secret; no other change needed |
 | `NEXT_PUBLIC_APP_NAME` | Vercel → Project → Settings → Environment Variables | The name shown on the home screen (not secret, but personal) | Edit it and redeploy |
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | Vercel (per environment); GitHub environments `test` and `production` | App connection; release checks that public sign-up is off | Supabase → Project Settings → API Keys; update both places |
+
+## GitHub environments (Settings → Environments)
+Each environment has its own copy of these names. `test` holds the test
+project's values; `production` holds the family project's and needs the
+owner's Approve. Only `main` may use either.
+
+| Name | Environments | What it's for | How to replace it |
+|---|---|---|---|
+| `DB_URL` | test, production | Session-pooler connection string (includes the database password). Used to back up and apply database changes. | Supabase → Project Settings → Database → Reset password, then copy the Session pooler string from Connect |
+| `SUPABASE_URL` | test, production | Project address | Supabase → Connect |
+| `SUPABASE_PUBLISHABLE_KEY` | test, production | Checks public sign-up is off | Supabase → Project Settings → API Keys |
+| `SUPABASE_SECRET_KEY` | production | One-time setup only: creates the owner's account | Supabase → API Keys → create a new secret key, update it here, delete the old one |
+| `OWNER_EMAIL`, `FAMILY_NAME` | production | One-time setup only | Edit the secret |
+| `R2_ACCOUNT_ID`, `R2_BUCKET` | production | Where backups go | Cloudflare → R2 |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | production | Write backups to the private bucket only | Cloudflare → R2 → Manage API tokens → roll the token |
