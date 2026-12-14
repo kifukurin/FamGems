@@ -1,0 +1,34 @@
+# One-time family setup. The OWNER starts this by hand (Actions tab ->
+# "one-time-family-setup" -> Run workflow), then taps Approve.
+# It creates the owner's account and the family, and refuses to run again
+# once a family exists. The email and family name come from secrets and are
+# never printed.
+name: one-time-family-setup
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type SETUP to create your family in the real project
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    if: github.ref == 'refs/heads/main' && inputs.confirm == 'SETUP'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make sure the database tools are installed
+        run: command -v psql || (sudo apt-get update -q && sudo apt-get install -y -q postgresql-client)
+      - name: Create the owner and the family
+        env:
+          DB_URL: ${{ secrets.DB_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          OWNER_EMAIL: ${{ secrets.OWNER_EMAIL }}
+          FAMILY_NAME: ${{ secrets.FAMILY_NAME }}
+        run: scripts/setup-family.sh
