@@ -1,11 +1,79 @@
 import Image from "next/image";
 import Link from "next/link";
+import { io } from "next/cache";
 import { Suspense } from "react";
+import { ageLabel, today } from "@/lib/age";
 import { appName } from "@/lib/app-name";
-import { supabaseServer } from "@/lib/supabase/server";
+import { canWrite, FAMILY_TIME_ZONE, getMyFamily, type Child } from "@/lib/family";
 import { signOut } from "./actions";
+import { ChildCard } from "./children/child-card";
+import { AddChildForm } from "./children/child-form";
 
 export default function Home() {
+  return (
+    <Suspense fallback={<main className="flex flex-1 items-center justify-center text-stone-400">…</main>}>
+      <HomeContent />
+    </Suspense>
+  );
+}
+
+// Reads the login from cookies and today's date, so it runs per request
+// (never cached). io() tells Next.js that, before anything reads the clock.
+async function HomeContent() {
+  await io();
+  const me = await getMyFamily();
+  if (!me) return <Welcome />;
+
+  if (!me.familyId) {
+    return (
+      <main className="flex flex-1 flex-col items-center justify-center gap-4 px-8 py-16 text-center">
+        <p className="max-w-xs text-lg text-stone-600">
+          You&apos;re signed in as <strong>{me.email}</strong>, but you&apos;re not part of a family yet.
+        </p>
+        <SignOut />
+      </main>
+    );
+  }
+
+  const { data } = await me.supabase
+    .from("children")
+    .select("id, name, birthdate")
+    .order("birthdate", { ascending: true });
+  const children = (data ?? []) as Child[];
+  const on = today(FAMILY_TIME_ZONE);
+  const editable = canWrite(me.role);
+
+  return (
+    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 px-5 py-10">
+      <header className="flex items-center gap-3">
+        <Image src="/icon-192.png" alt="" width={48} height={48} className="rounded-2xl" priority />
+        <h1 className="text-2xl font-semibold tracking-tight">{me.familyName ?? appName}</h1>
+      </header>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-medium text-stone-600">Our children</h2>
+        {children.length === 0 && (
+          <p className="text-stone-500">
+            {editable ? "Add your children to see their ages on every memory." : "No children added yet."}
+          </p>
+        )}
+        <ul className="flex flex-col gap-3">
+          {children.map((child) => (
+            <ChildCard key={child.id} child={child} age={ageLabel(child.birthdate, on)} canEdit={editable} />
+          ))}
+        </ul>
+        {editable && <AddChildForm />}
+      </section>
+
+      <footer className="mt-auto flex flex-col items-center gap-2 pt-8 text-sm text-stone-500">
+        <p>Signed in as {me.email}</p>
+        <SignOut />
+      </footer>
+    </main>
+  );
+}
+
+function Welcome() {
   return (
     <main className="flex flex-1 flex-col items-center justify-center gap-6 px-8 py-16 text-center">
       <Image src="/icon-192.png" alt="" width={96} height={96} className="rounded-3xl shadow-sm" priority />
@@ -13,32 +81,17 @@ export default function Home() {
       <p className="max-w-xs text-lg leading-7 text-stone-600">
         A private home for our family&apos;s photos and memories.
       </p>
-      <Suspense fallback={<p className="text-stone-400">…</p>}>
-        <Account />
-      </Suspense>
+      <Link href="/login" className="rounded-xl bg-stone-800 px-6 py-3 text-lg font-medium text-white">
+        Sign in
+      </Link>
     </main>
   );
 }
 
-// Reads the login from cookies, so it runs per request (never cached).
-async function Account() {
-  const supabase = await supabaseServer();
-  const { data } = await supabase.auth.getClaims();
-  const email = data?.claims?.email as string | undefined;
-
-  if (!email) {
-    return (
-      <Link href="/login" className="rounded-xl bg-stone-800 px-6 py-3 text-lg font-medium text-white">
-        Sign in
-      </Link>
-    );
-  }
+function SignOut() {
   return (
-    <div className="flex flex-col items-center gap-3">
-      <p className="text-stone-600">Signed in as <strong>{email}</strong></p>
-      <form action={signOut}>
-        <button className="text-stone-500 underline">Sign out</button>
-      </form>
-    </div>
+    <form action={signOut}>
+      <button className="text-stone-500 underline">Sign out</button>
+    </form>
   );
 }
