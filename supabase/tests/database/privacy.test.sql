@@ -183,6 +183,12 @@ select lives_ok(
   $$ insert into public.memories (family_id, author_id, memory_date, note) values
      ((select f from t), '00000000-0000-0000-0000-00000000000e', '2026-02-01', 'editor post') $$,
   'editor: can post a memory as themselves');
+select lives_ok(
+  $$ insert into public.children (family_id, name, birthdate) values ((select f from t), 'Editor added', '2026-01-01') $$,
+  'editor: can add a child');
+select throws_ok(
+  $$ insert into public.children (family_id, name, birthdate) values ((select g from t), 'x', '2026-01-01') $$,
+  '42501', null, 'editor: cannot add a child to another family');
 select is((select visibility from public.memories where note = 'editor post'), 'private',
   'new memories are private unless Family is chosen');
 select throws_ok(
@@ -227,7 +233,14 @@ select results_eq(
   'viewer: can open only the family memory''s photo file');
 select is((select count(*)::int from public.memories where family_id = (select g from t)), 0,
   'viewer: sees nothing from another family');
-select is((select count(*)::int from public.children), 1, 'viewer: sees only their own family''s child');
+select is((select count(*)::int from public.children), 2, 'viewer: sees only their own family''s 2 children (none from the other family)');
+select throws_ok(
+  $$ insert into public.children (family_id, name, birthdate) values ((select f from t), 'x', '2026-01-01') $$,
+  '42501', null, 'viewer: cannot add a child');
+select is(
+  pg_temp.changed($q$ update public.children set name = 'x' where family_id = (select f from t) $q$), 0, 'viewer: cannot rename a child');
+select is(
+  pg_temp.changed($q$ delete from public.children where family_id = (select f from t) $q$), 0, 'viewer: cannot remove a child');
 select throws_ok(
   $$ insert into public.memories (family_id, author_id, memory_date) values
      ((select f from t), '00000000-0000-0000-0000-00000000000b', '2026-02-01') $$,
