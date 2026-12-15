@@ -342,6 +342,33 @@ select is(
 select pg_temp.as_admin();
 
 -------------------------------------------------------------------------------
+-- The Family page list: only the owner sees members' email addresses
+-------------------------------------------------------------------------------
+select pg_temp.as_anon();
+select throws_ok($$ select * from public.family_people() $$, '42501', null, 'anon: cannot list family members');
+
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select is((select count(*)::int from public.family_people()), 4, 'owner: sees all 4 members of their family');
+select is(
+  (select email from public.family_people() where user_id = '00000000-0000-0000-0000-00000000000e'),
+  'editor@example.test', 'owner: sees members'' email addresses');
+select is(
+  (select count(*)::int from public.family_people() where user_id = '00000000-0000-0000-0000-0000000000f0'),
+  0, 'owner: does not see another family''s members');
+select throws_ok($$ select public.account_id_for_email('editor@example.test') $$, '42501', null,
+  'owner: cannot look up accounts by email (server only)');
+
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
+select is((select count(*)::int from public.family_people()), 0, 'editor: gets no email list');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+select is((select count(*)::int from public.family_people()), 0, 'viewer: gets no email list');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+select is((select count(*)::int from public.family_people()), 0, 'stranger: gets no email list');
+select throws_ok($$ select public.account_id_for_email('owner@example.test') $$, '42501', null,
+  'stranger: cannot look up accounts by email');
+select pg_temp.as_admin();
+
+-------------------------------------------------------------------------------
 -- Removing a member: access ends immediately
 -------------------------------------------------------------------------------
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');

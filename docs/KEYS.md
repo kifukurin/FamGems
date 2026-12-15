@@ -9,6 +9,16 @@ This page is filled in as each key is created (Steps 0–7 of docs/PLAN.md).
 | `NEXT_PUBLIC_APP_NAME` | Vercel → Project → Settings → Environment Variables | The name shown on the home screen (not secret, but personal) | Edit it and redeploy |
 | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | Vercel (per environment); GitHub environments `test` and `production` | App connection; release checks that public sign-up is off | Supabase → Project Settings → API Keys; update both places |
 
+## Vercel server settings (Project → Settings → Environment Variables, tick "Sensitive")
+
+Used only on Vercel's server, never sent to phones.
+
+| Name | Environments | What it's for | How to replace it |
+|---|---|---|---|
+| `SUPABASE_SECRET_KEY` | Production: the **family** project's key. Preview + Development: the **test** project's key. | Family page: creates an invited person's account (Supabase sends nothing), deletes accounts no family uses any more | Supabase → Project Settings → API Keys → create a new secret key, update it in Vercel, redeploy, then delete the old key |
+| `RESEND_API_KEY` | Production, Preview | Sends invitation emails from our domain | Resend → API Keys → create a key with "Sending access" for our domain only; update Vercel; delete the old key |
+| `EMAIL_FROM` | Production, Preview | The sender, e.g. `AppName <hello@our-domain>` (not secret, but personal) | Edit it |
+
 ## GitHub environments (Settings → Environments)
 Each environment has its own copy of these names. `test` holds the test
 project's values; `production` holds the family project's and needs the
