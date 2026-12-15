@@ -21,9 +21,10 @@ Commits must use a no-reply author email.
   it can be removed. (Owner's decision, Step 4.)
 
 ## The real family project ("memories-family")
-- ONLY two things may touch it: the approved GitHub release pipeline
-  (database releases and the nightly job, behind the owner's Approve),
-  and the one-time setup script, which the owner runs themselves.
+- ONLY three things may touch it: the GitHub database releases (behind
+  the owner's Approve), the nightly job (.github/workflows/nightly.yml,
+  main branch only, using the "nightly" GitHub environment the owner set
+  up), and the one-time setup script, which the owner runs themselves.
 - Never connect to it, query it, or run scripts or tests against it
   from anywhere else, including a developer's or AI assistant's session.
   Development and tests use "memories-test" or a local database.
