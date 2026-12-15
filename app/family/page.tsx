@@ -63,7 +63,7 @@ async function Family() {
           ))}
         </ul>
         <p className="text-sm text-stone-500">
-          Viewers see memories marked Family. Editors also see Private memories and can post.
+          Viewers see memories marked Family. Editors also see Private memories and places, and can post. You can switch someone between viewer and editor at any time.
           Removing someone ends their access straight away; memories they posted stay.
         </p>
       </section>

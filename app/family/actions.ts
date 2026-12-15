@@ -116,6 +116,23 @@ export async function removeMember(formData: FormData): Promise<void> {
   refresh();
 }
 
+export async function changeRole(_prev: FamilyState, formData: FormData): Promise<FamilyState> {
+  const me = await owner();
+  const userId = formData.get("userId");
+  const role = formData.get("role") === "editor" ? "editor" : formData.get("role") === "viewer" ? "viewer" : null;
+  if (!me) return { error: "Only the owner can change access." };
+  if (!isUuid(userId) || userId === me.userId || !role) return { error: "That change isn't possible." };
+  // Only viewers and editors are switched here; owners stay owners. The
+  // database checks again: only the owner may change roles.
+  const { data, error } = await me.supabase
+    .from("family_members").update({ role })
+    .eq("family_id", me.familyId).eq("user_id", userId).in("role", ["viewer", "editor"])
+    .select("user_id");
+  if (error || !data?.length) return { error: "Couldn't change their access. Please try again." };
+  refresh();
+  return { ok: Date.now(), message: role === "editor" ? "They're now an editor." : "They're now a viewer." };
+}
+
 // An account that belongs to no family and has no pending invitation is
 // deleted, so it can't even ask for a login code. (Memories an editor posted
 // stay with the family.)
