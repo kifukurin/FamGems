@@ -12,9 +12,17 @@
 export const MAX_EDGE = 2560; // longest side, in pixels
 export const JPEG_QUALITY = 0.82; // 0–1; 0.82 looks identical on screens and prints
 
-export async function resizePhoto(file: Blob): Promise<{ blob: Blob; width: number; height: number }> {
+// Small previews for the timeline: sharp enough for a thumbnail on a phone
+// screen, about 30–60 KB each.
+export const PREVIEW_EDGE = 480;
+export const PREVIEW_QUALITY = 0.7;
+
+export async function resizePhoto(
+  file: Blob,
+  { maxEdge = MAX_EDGE, quality = JPEG_QUALITY } = {},
+): Promise<{ blob: Blob; width: number; height: number }> {
   const image = await decode(file);
-  const scale = Math.min(1, MAX_EDGE / Math.max(image.width, image.height));
+  const scale = Math.min(1, maxEdge / Math.max(image.width, image.height));
   const width = Math.round(image.width * scale);
   const height = Math.round(image.height * scale);
 
@@ -28,7 +36,7 @@ export async function resizePhoto(file: Blob): Promise<{ blob: Blob; width: numb
   image.done();
 
   const blob = await new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Couldn't save photo."))), "image/jpeg", JPEG_QUALITY),
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Couldn't save photo."))), "image/jpeg", quality),
   );
   return { blob, width, height };
 }

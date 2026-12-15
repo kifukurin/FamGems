@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { readPhotoInfo, stripMetadata, takenAtIso } from "@/lib/exif";
 import { MAX_PHOTOS } from "@/lib/memory-input";
-import { resizePhoto } from "@/lib/resize-photo";
+import { PREVIEW_EDGE, PREVIEW_QUALITY, resizePhoto } from "@/lib/resize-photo";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { discardPhotos, saveMemory } from "./actions";
 
@@ -13,10 +13,21 @@ const button = "rounded-xl bg-stone-800 px-5 py-3 text-lg font-medium text-white
 
 type Kid = { id: string; name: string };
 type Existing = { id: string; url: string };
+
+// Redraws a photo on a fresh canvas, then strips any hidden section the
+// browser added itself (iPhone Safari does), and checks nothing is left.
+async function cleanJpeg(source: Blob, options?: { maxEdge: number; quality: number }) {
+  const resized = await resizePhoto(source, options);
+  const clean = stripMetadata(new Uint8Array(await resized.blob.arrayBuffer()));
+  const check = clean && readPhotoInfo(clean);
+  if (!clean || !check || check.hasGps || check.hasExif) throw new Error("hidden data left");
+  return { blob: new Blob([clean as Uint8Array<ArrayBuffer>], { type: "image/jpeg" }), width: resized.width, height: resized.height };
+}
 type Place = { lat: number; lng: number };
 type Picked = {
   key: string;
   blob: Blob;
+  small: Blob | null; // the timeline preview (null if it couldn't be made)
   preview: string;
   width: number;
   height: number;
@@ -80,17 +91,14 @@ function Form({ kids, today, memory }: MemoryFormProps) {
       try {
         const head = new Uint8Array(await file.slice(0, 256 * 1024).arrayBuffer());
         const info = readPhotoInfo(head);
-        const resized = await resizePhoto(file);
-        // Some browsers (iPhone Safari) add a small EXIF section of their own
-        // when saving the redrawn photo: strip every such section, then check
-        // that the file we'll upload carries no hidden details at all.
-        const clean = stripMetadata(new Uint8Array(await resized.blob.arrayBuffer()));
-        const check = clean && readPhotoInfo(clean);
-        if (!clean || !check || check.hasGps || check.hasExif) throw new Error("hidden data left");
-        const blob = new Blob([clean as Uint8Array<ArrayBuffer>], { type: "image/jpeg" });
+        const { blob, width, height } = await cleanJpeg(file);
+        // The small timeline preview is made from the cleaned photo, and
+        // cleaned again. Without one, the timeline shows the photo itself.
+        const small = await cleanJpeg(blob, { maxEdge: PREVIEW_EDGE, quality: PREVIEW_QUALITY })
+          .then((r) => r.blob).catch(() => null);
         added.push({
-          key: crypto.randomUUID(), blob, width: resized.width, height: resized.height,
-          preview: URL.createObjectURL(blob),
+          key: crypto.randomUUID(), blob, small, width, height,
+          preview: URL.createObjectURL(small ?? blob),
           takenDate: info.taken?.date,
           takenAt: takenAtIso(info.taken),
           gps: info.gps,
@@ -129,7 +137,9 @@ function Form({ kids, today, memory }: MemoryFormProps) {
       ...(memory ? { id: memory.id } : {}),
       date, note, visibility, childIds,
       removePhotoIds: removed,
-      newPhotos: picked.map((p) => ({ width: p.width, height: p.height, bytes: p.blob.size, takenAt: p.takenAt })),
+      newPhotos: picked.map((p) => ({
+        width: p.width, height: p.height, bytes: p.blob.size, takenAt: p.takenAt, previewBytes: p.small?.size ?? null,
+      })),
       ...(locationChanged.current ? { location } : {}),
     }).catch(() => ({ error: "Couldn't save. Please check your connection and try again." }));
     if ("error" in result) {
@@ -147,6 +157,10 @@ function Form({ kids, today, memory }: MemoryFormProps) {
         upsert: false,
       });
       if (upError) failedIds.push(up.photoId);
+      // If the preview fails, the timeline just shows the photo itself.
+      else if (up.previewPath && picked[i].small) {
+        await storage.upload(up.previewPath, picked[i].small!, { contentType: "image/jpeg", upsert: false }).catch(() => {});
+      }
     }
     if (failedIds.length) await discardPhotos(result.id, failedIds).catch(() => {});
     picked.forEach((p) => URL.revokeObjectURL(p.preview));

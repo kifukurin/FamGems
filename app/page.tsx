@@ -2,25 +2,24 @@ import Image from "next/image";
 import Link from "next/link";
 import { io } from "next/cache";
 import { Suspense } from "react";
-import { ageLabel, today } from "@/lib/age";
 import { appName } from "@/lib/app-name";
-import { canWrite, FAMILY_TIME_ZONE, getMyFamily, type Child } from "@/lib/family";
-import { listMemories, longDate } from "@/lib/memories";
+import { canWrite, getMyFamily, type Child } from "@/lib/family";
+import { listMemories, PAGE_SIZE, toTimeline } from "@/lib/memories";
+import { isUuid } from "@/lib/memory-input";
 import { signOut } from "./actions";
-import { ChildCard } from "./children/child-card";
-import { AddChildForm } from "./children/child-form";
+import { Timeline } from "./timeline";
 
-export default function Home() {
+export default function Home({ searchParams }: PageProps<"/">) {
   return (
     <Suspense fallback={<main className="flex flex-1 items-center justify-center text-stone-400">…</main>}>
-      <HomeContent />
+      <HomeContent searchParams={searchParams} />
     </Suspense>
   );
 }
 
 // Reads the login from cookies and today's date, so it runs per request
 // (never cached). io() tells Next.js that, before anything reads the clock.
-async function HomeContent() {
+async function HomeContent({ searchParams }: { searchParams: PageProps<"/">["searchParams"] }) {
   await io();
   let me = await getMyFamily();
   if (!me) return <Welcome />;
@@ -50,18 +49,26 @@ async function HomeContent() {
     .select("id, name, birthdate")
     .order("birthdate", { ascending: true });
   const children = (data ?? []) as Child[];
-  const memories = await listMemories(me, 20);
-  const on = today(FAMILY_TIME_ZONE);
+  // ?child=<id> shows only that child's memories.
+  const wanted = (await searchParams).child;
+  const child = children.find((c) => isUuid(wanted) && c.id === wanted) ?? null;
+  const first = toTimeline(await listMemories(me, { childId: child?.id }));
   const editable = canWrite(me.role);
+  const pill = "rounded-full border px-4 py-2";
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 px-5 py-10">
-      <header className="flex items-center gap-3">
-        <Image src="/icon-192.png" alt="" width={48} height={48} className="rounded-2xl" priority />
-        <h1 className="flex-1 text-2xl font-semibold tracking-tight">{me.familyName ?? appName}</h1>
-        {me.role === "owner" && (
-          <Link href="/family" className="rounded-xl border border-stone-300 bg-white px-4 py-2 text-stone-700">Family</Link>
-        )}
+      <header className="flex flex-col gap-3">
+        <div className="flex items-center gap-3">
+          <Image src="/icon-192.png" alt="" width={48} height={48} className="rounded-2xl" priority />
+          <h1 className="flex-1 text-2xl font-semibold tracking-tight">{me.familyName ?? appName}</h1>
+        </div>
+        <nav className="flex gap-2">
+          <Link href="/children" className="rounded-xl border border-stone-300 bg-white px-4 py-2 text-stone-700">Children</Link>
+          {me.role === "owner" && (
+            <Link href="/family" className="rounded-xl border border-stone-300 bg-white px-4 py-2 text-stone-700">Family</Link>
+          )}
+        </nav>
       </header>
 
       {editable && (
@@ -71,44 +78,31 @@ async function HomeContent() {
       )}
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-medium text-stone-600">Recent memories</h2>
-        {memories.length === 0 && <p className="text-stone-500">No memories yet.</p>}
-        <ul className="flex flex-col gap-3">
-          {memories.map((m) => (
-            <li key={m.id}>
-              <Link href={`/memories/${m.id}`} className="flex gap-3 rounded-2xl bg-white p-3 shadow-sm">
-                {m.photos[0] ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- private, short-lived links
-                  <img src={m.photos[0].url} alt="" loading="lazy" className="h-20 w-20 shrink-0 rounded-xl bg-stone-200 object-cover" />
-                ) : (
-                  <span className="h-20 w-20 shrink-0 rounded-xl bg-stone-100" />
-                )}
-                <span className="flex min-w-0 flex-col justify-center gap-1">
-                  <span className="font-medium">
-                    {longDate(m.date)}
-                    {m.visibility === "private" && <span className="ml-2 text-sm font-normal text-stone-500">🔒 Private</span>}
-                  </span>
-                  {m.note && <span className="line-clamp-2 text-stone-600">{m.note}</span>}
-                </span>
+        <h2 className="text-lg font-medium text-stone-600">Timeline</h2>
+        {children.length > 0 ? (
+          <nav aria-label="Show memories of" className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1">
+            <Link href="/" replace scroll={false}
+              className={`${pill} shrink-0 ${child ? "border-stone-300 bg-white text-stone-700" : "border-stone-800 bg-stone-800 text-white"}`}>
+              Everyone
+            </Link>
+            {children.map((c) => (
+              <Link key={c.id} href={`/?child=${c.id}`} replace scroll={false}
+                className={`${pill} shrink-0 ${child?.id === c.id ? "border-stone-800 bg-stone-800 text-white" : "border-stone-300 bg-white text-stone-700"}`}>
+                {c.name}
               </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-medium text-stone-600">Our children</h2>
-        {children.length === 0 && (
+            ))}
+          </nav>
+        ) : editable ? (
           <p className="text-stone-500">
-            {editable ? "Add your children to see their ages on every memory." : "No children added yet."}
+            <Link href="/children" className="underline">Add your children</Link> to see their ages on every memory.
           </p>
+        ) : null}
+        {first.length === 0 ? (
+          <p className="text-stone-500">{child ? `No memories with ${child.name} yet.` : "No memories yet."}</p>
+        ) : (
+          // A different child starts a fresh timeline.
+          <Timeline key={child?.id ?? "everyone"} first={first} childId={child?.id ?? null} pageSize={PAGE_SIZE} />
         )}
-        <ul className="flex flex-col gap-3">
-          {children.map((child) => (
-            <ChildCard key={child.id} child={child} age={ageLabel(child.birthdate, on)} canEdit={editable} />
-          ))}
-        </ul>
-        {editable && <AddChildForm />}
       </section>
 
       <footer className="mt-auto flex flex-col items-center gap-2 pt-8 text-sm text-stone-500">

@@ -202,6 +202,9 @@ Each step ends with a **phone check**.
 ### Step 6: Timeline
 - Newest first, grouped by month, each memory with an age label ("3 months, 2 weeks"). Tap one to open it. Filter by child.
 - **Phone check:** scroll back through your posts and open one.
+- **Decided during Step 6:**
+  - **Small preview pictures.** The phone makes a ~480 px preview of each photo, cleaned of location and hidden details exactly like the photo itself, so the timeline doesn't download full-size photos. Previews follow the same privacy rules as the photo (`photos.thumb_path`). Photos posted before this have no preview; the timeline shows the photo itself for those.
+  - Older memories load as you scroll (20 at a time). The children's list moved to its own "Children" page; the timeline has a filter button per child.
 
 ### Step 7: Nightly job: backups, heartbeat, alerts
 Every night, in this order:
@@ -271,6 +274,13 @@ Vercel/GitHub secrets or the database. Jobs log counts, never contents.
 
 ## Later (not in version 1)
 Daily reminders · a map of memories, and browsing by place · group sharing · comments · reactions · search · monthly recaps · export/download everything · age slider and "then vs. now" · "On this day" · voice notes · short videos (with a length cap) · time capsules · offline mode and phone notifications.
+
+**For future consideration: opening the app to other families.** Today it is built for one family. Letting others sign up would need, at least:
+- Rethinking the invite-only rules: today "no code may create a family except the one-time setup script" and public sign-up is off (see CLAUDE.md). A sign-up flow that creates a family per new owner, with its own privacy tests (one family must never see another's: the database already checks this on every table).
+- Abuse protection (bot sign-ups, spam invitations) and email limits: Resend's free plan is 100 emails a day across everyone.
+- Costs: Supabase and Vercel free plans won't cover many families' photos; Supabase Pro is about $25/month, plus storage. Probably a paid plan for families.
+- Legal basics: a privacy policy and terms, data deletion on request, and care with children's data (e.g. COPPA in the US, GDPR in Europe, PDPA in Singapore).
+- Support, backups and restores per family, and a way for a family to export or delete everything.
 
 ## How everything is checked
 - **Privacy tests** on every change. They cover invite-only, all the roles, member removal, photo files and the heartbeat table.

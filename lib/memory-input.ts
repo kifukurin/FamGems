@@ -5,8 +5,11 @@
 export const MAX_PHOTOS = 10;
 export const MAX_NOTE = 10000;
 export const MAX_PHOTO_BYTES = 10 * 1024 * 1024; // matches the storage bucket's limit
+export const MAX_PREVIEW_BYTES = 1024 * 1024;
 
-export type NewPhoto = { width: number; height: number; bytes: number; takenAt: string | null };
+// previewBytes: size of the small timeline preview, or null if the phone
+// couldn't make one (the timeline then shows the photo itself).
+export type NewPhoto = { width: number; height: number; bytes: number; takenAt: string | null; previewBytes: number | null };
 export type MemoryInput = {
   id?: string; // missing when posting a new memory
   date: string;
@@ -60,7 +63,9 @@ export function checkMemoryInput(raw: unknown, thisYear: number): MemoryInput | 
     if (!width || !height || !bytes) return "One of the photos couldn't be read.";
     const takenAt = typeof o.takenAt === "string" && !Number.isNaN(Date.parse(o.takenAt))
       ? new Date(o.takenAt).toISOString() : null;
-    newPhotos.push({ width, height, bytes, takenAt });
+    const previewBytes = o.previewBytes == null ? null : int(o.previewBytes, MAX_PREVIEW_BYTES);
+    if (previewBytes === null && o.previewBytes != null) return "One of the photos couldn't be read.";
+    newPhotos.push({ width, height, bytes, takenAt, previewBytes });
   }
   if (newPhotos.length > MAX_PHOTOS) return `Up to ${MAX_PHOTOS} photos per memory.`;
 

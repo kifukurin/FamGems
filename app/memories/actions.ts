@@ -7,7 +7,12 @@ import { checkMemoryInput, isUuid, MAX_PHOTOS } from "@/lib/memory-input";
 
 export type SaveResult =
   | { error: string }
-  | { id: string; uploads: { photoId: string; path: string }[] };
+  | { id: string; uploads: { photoId: string; path: string; previewPath: string | null }[] };
+
+// A photo's files: the photo itself and, if it has one, its small preview.
+type PhotoFiles = { storage_path: string; thumb_path: string | null };
+const filesOf = (photos: PhotoFiles[]) =>
+  photos.flatMap((p) => (p.thumb_path ? [p.storage_path, p.thumb_path] : [p.storage_path]));
 
 // Every action checks who is signed in. The database's privacy rules check
 // again (owners change anything, editors only their own memories, viewers
@@ -46,7 +51,7 @@ export async function saveMemory(raw: unknown): Promise<SaveResult> {
     id = data.id;
   } else {
     id = input.id;
-    const { data: existing } = await db.from("photos").select("id, storage_path, position").eq("memory_id", id);
+    const { data: existing } = await db.from("photos").select("id, storage_path, thumb_path, position").eq("memory_id", id);
     nextPosition = Math.max(-1, ...(existing ?? []).map((p) => p.position)) + 1;
     const removing = (existing ?? []).filter((p) => input.removePhotoIds.includes(p.id));
     keptPhotos = (existing ?? []).length - removing.length;
@@ -58,7 +63,7 @@ export async function saveMemory(raw: unknown): Promise<SaveResult> {
 
     if (removing.length) {
       // File first, then its row: the storage rules look at the row.
-      const { error: rmError } = await db.storage.from("photos").remove(removing.map((p) => p.storage_path));
+      const { error: rmError } = await db.storage.from("photos").remove(filesOf(removing));
       if (rmError) return { error: "Couldn't remove a photo. Please try again." };
       await db.from("photos").delete().eq("memory_id", id).in("id", removing.map((p) => p.id));
     }
@@ -85,21 +90,27 @@ export async function saveMemory(raw: unknown): Promise<SaveResult> {
     if (error) return { error: "Couldn't save the location. Please try again." };
   }
 
-  const uploads: { photoId: string; path: string }[] = [];
+  const uploads: { photoId: string; path: string; previewPath: string | null }[] = [];
   if (input.newPhotos.length) {
-    const rows = input.newPhotos.map((p, i) => ({
-      memory_id: id,
-      storage_path: `${me.familyId}/${id}/${randomUUID()}.jpg`,
-      width: p.width,
-      height: p.height,
-      bytes: p.bytes,
-      taken_at: p.takenAt,
-      position: nextPosition + i, // after the photos already there, in the order picked
-    }));
+    const rows = input.newPhotos.map((p, i) => {
+      const name = randomUUID();
+      return {
+        memory_id: id,
+        storage_path: `${me.familyId}/${id}/${name}.jpg`,
+        thumb_path: p.previewBytes ? `${me.familyId}/${id}/${name}-preview.jpg` : null,
+        width: p.width,
+        height: p.height,
+        bytes: p.bytes,
+        taken_at: p.takenAt,
+        position: nextPosition + i, // after the photos already there, in the order picked
+      };
+    });
     const { data, error } = await db.from("photos").insert(rows).select("id, storage_path");
     if (error || !data) return { error: "Couldn't save the photos. Please try again." };
     const byPath = new Map(data.map((d) => [d.storage_path, d.id]));
-    for (const r of rows) uploads.push({ photoId: byPath.get(r.storage_path)!, path: r.storage_path });
+    for (const r of rows) {
+      uploads.push({ photoId: byPath.get(r.storage_path)!, path: r.storage_path, previewPath: r.thumb_path });
+    }
   }
 
   refresh();
@@ -110,8 +121,8 @@ export async function saveMemory(raw: unknown): Promise<SaveResult> {
 export async function discardPhotos(memoryId: unknown, photoIds: unknown): Promise<void> {
   const me = await writer();
   if (!me || !isUuid(memoryId) || !Array.isArray(photoIds) || !photoIds.every(isUuid)) return;
-  const { data } = await me.supabase.from("photos").select("storage_path").eq("memory_id", memoryId).in("id", photoIds);
-  if (data?.length) await me.supabase.storage.from("photos").remove(data.map((p) => p.storage_path));
+  const { data } = await me.supabase.from("photos").select("storage_path, thumb_path").eq("memory_id", memoryId).in("id", photoIds);
+  if (data?.length) await me.supabase.storage.from("photos").remove(filesOf(data));
   await me.supabase.from("photos").delete().eq("memory_id", memoryId).in("id", photoIds);
 }
 
@@ -126,9 +137,9 @@ export async function deleteMemory(formData: FormData): Promise<void> {
   const { data: memory } = await db.from("memories").select("id, author_id").eq("id", id).maybeSingle();
   if (!memory || !(me.role === "owner" || memory.author_id === me.userId)) return;
 
-  const { data: photos } = await db.from("photos").select("storage_path").eq("memory_id", id);
+  const { data: photos } = await db.from("photos").select("storage_path, thumb_path").eq("memory_id", id);
   if (photos?.length) {
-    const { error } = await db.storage.from("photos").remove(photos.map((p) => p.storage_path));
+    const { error } = await db.storage.from("photos").remove(filesOf(photos));
     if (error) return;
   }
   await db.from("memories").delete().eq("id", id);

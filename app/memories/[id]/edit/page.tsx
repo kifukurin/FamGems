@@ -36,7 +36,7 @@ async function EditMemory({ id }: { id: string }) {
         note: memory.note,
         visibility: memory.visibility,
         childIds: memory.children.map((c) => c.id),
-        photos: memory.photos.map((p) => ({ id: p.id, url: p.url })),
+        photos: memory.photos.map((p) => ({ id: p.id, url: p.small })),
         location: memory.location,
       }}
     />
