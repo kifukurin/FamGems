@@ -52,6 +52,16 @@ async function MemoryView({ id, failed }: { id: string; failed: number }) {
           className="h-auto w-full rounded-2xl bg-stone-200" />
       ))}
       {memory.note && <p className="text-lg leading-7 whitespace-pre-wrap">{memory.note}</p>}
+      {memory.location && (
+        <p className="text-stone-600">
+          📍{" "}
+          <a className="underline" target="_blank" rel="noopener noreferrer"
+            href={`https://maps.apple.com/?q=${memory.location.lat},${memory.location.lng}`}>
+            Open in Maps
+          </a>
+          <span className="block text-sm text-stone-500">Only the owner and editors can see where this was.</span>
+        </p>
+      )}
       {memory.canEdit && (
         <div className="mt-4 flex items-center gap-4">
           <Link href={`/memories/${memory.id}/edit`} className="rounded-xl bg-stone-800 px-5 py-3 text-lg font-medium text-white">

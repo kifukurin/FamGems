@@ -2,21 +2,25 @@
 // whether it carries a GPS location. Works on the phone and in tests.
 //
 // The app uses this twice:
-//   1. Before resizing, to fill in the memory's date from the photo.
-//   2. After resizing, as a safety check that no location is left in the file
-//      about to be uploaded (resizing should already have removed it all).
+//   1. Before resizing, to fill in the memory's date (and place) from the photo.
+//   2. After resizing, as a safety check that no hidden details are left in
+//      the file about to be uploaded (see stripMetadata below).
 //
 // It never throws: a damaged or unusual file just gives "nothing found".
 
 export type PhotoInfo = {
   hasExif: boolean; // any EXIF block at all
   hasGps: boolean; // a GPS (location) section
+  gps?: { lat: number; lng: number }; // where it was taken, if readable
   taken?: {
     date: string; // "YYYY-MM-DD", the camera's local date
     time: string; // "HH:MM:SS", the camera's local time
     offset?: string; // "+08:00", if the camera recorded its time zone
   };
 };
+
+// Bytes per value for each TIFF value type.
+const TYPE_SIZE: Record<number, number> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 13: 4 };
 
 const TAG_DATETIME = 0x0132;
 const TAG_EXIF_IFD = 0x8769;
@@ -85,7 +89,7 @@ function readTiff(b: Uint8Array, t: number): Omit<PhotoInfo, "hasExif"> {
       const e = dir + 2 + k * 12;
       const type = u16(e + 2);
       const count = u32(e + 4);
-      const size = type === 2 || type === 1 || type === 7 ? count : count * 4; // only ASCII/pointers matter here
+      const size = (TYPE_SIZE[type] ?? 1) * count;
       tags.set(u16(e), { type, count, at: size <= 4 ? e + 8 : t + u32(e + 8) });
     }
     return tags;
@@ -105,10 +109,28 @@ function readTiff(b: Uint8Array, t: number): Omit<PhotoInfo, "hasExif"> {
 
   const ifd0 = readDir(u32(t + 4));
   let hasGps = false;
+  let gps: PhotoInfo["gps"];
   const gpsAt = pointer(ifd0.get(TAG_GPS_IFD));
   if (gpsAt !== null) {
     try {
-      hasGps = readDir(gpsAt).size > 0;
+      const g = readDir(gpsAt);
+      hasGps = g.size > 0;
+      // Degrees, minutes, seconds (3 fractions), plus N/S or E/W.
+      const dms = (tag?: { type: number; count: number; at: number }) => {
+        if (!tag || tag.type !== 5 || tag.count !== 3) return null;
+        const part = (k: number) => {
+          const den = u32(tag.at + k * 8 + 4);
+          return den === 0 ? NaN : u32(tag.at + k * 8) / den;
+        };
+        const v = part(0) + part(1) / 60 + part(2) / 3600;
+        return Number.isFinite(v) ? v : null;
+      };
+      const lat = dms(g.get(2)), lng = dms(g.get(4));
+      const latRef = ascii(g.get(1)), lngRef = ascii(g.get(3));
+      if (lat !== null && lng !== null && lat <= 90 && lng <= 180) {
+        const round = (v: number) => Math.round(v * 1e6) / 1e6; // about 10 cm
+        gps = { lat: round(latRef === "S" ? -lat : lat), lng: round(lngRef === "W" ? -lng : lng) };
+      }
     } catch {
       hasGps = true; // a GPS section we can't read still counts as location data
     }
@@ -127,7 +149,7 @@ function readTiff(b: Uint8Array, t: number): Omit<PhotoInfo, "hasExif"> {
     }
   }
   const taken = parseExifDate(original ?? ascii(ifd0.get(TAG_DATETIME)), offset);
-  return taken ? { hasGps, taken } : { hasGps };
+  return { hasGps, ...(gps ? { gps } : {}), ...(taken ? { taken } : {}) };
 }
 
 // "2024:03:09 14:05:33" → { date: "2024-03-09", time: "14:05:33" }
@@ -151,4 +173,39 @@ export function takenAtIso(taken?: PhotoInfo["taken"]): string | null {
   if (!taken?.offset) return null;
   const iso = `${taken.date}T${taken.time}${taken.offset}`;
   return Number.isNaN(Date.parse(iso)) ? null : new Date(iso).toISOString();
+}
+
+/**
+ * Removes every hidden-details section from a JPEG: EXIF and XMP (APP1),
+ * camera-maker sections (APP3–APP15, e.g. IPTC captions in APP13) and
+ * comments. Keeps only what's needed to show the picture correctly: the
+ * JFIF header (APP0), the colour profile (APP2 "ICC_PROFILE") and the image.
+ *
+ * Needed because some browsers (iPhone Safari) add a small EXIF section of
+ * their own when saving the redrawn photo. Returns null if the file doesn't
+ * look like a JPEG, so the caller can refuse it.
+ */
+export function stripMetadata(b: Uint8Array): Uint8Array | null {
+  if (b.length < 4 || b[0] !== 0xff || b[1] !== 0xd8) return null;
+  const keep: Uint8Array[] = [b.subarray(0, 2)];
+  let p = 2;
+  while (p + 4 <= b.length) {
+    if (b[p] !== 0xff) return null;
+    const marker = b[p + 1];
+    if (marker === 0xff) { p++; continue; }
+    if (marker === 0xda) { keep.push(b.subarray(p)); break; } // image data: keep the rest as is
+    if (marker === 0xd9) return null;
+    const len = (b[p + 2] << 8) | b[p + 3];
+    if (len < 2 || p + 2 + len > b.length) return null;
+    const seg = b.subarray(p, p + 2 + len);
+    const isIcc = marker === 0xe2 && String.fromCharCode(...seg.subarray(4, 15)) === "ICC_PROFILE";
+    const drop = marker === 0xfe || (marker >= 0xe1 && marker <= 0xef && !isIcc);
+    if (!drop) keep.push(seg);
+    p += 2 + len;
+  }
+  if (keep.length < 2 || keep[keep.length - 1][1] !== 0xda) return null;
+  const out = new Uint8Array(keep.reduce((n, k) => n + k.length, 0));
+  let o = 0;
+  for (const k of keep) { out.set(k, o); o += k.length; }
+  return out;
 }

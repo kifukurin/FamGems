@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { readPhotoInfo, takenAtIso } from "@/lib/exif";
+import { readPhotoInfo, stripMetadata, takenAtIso } from "@/lib/exif";
 import { MAX_PHOTOS } from "@/lib/memory-input";
 import { resizePhoto } from "@/lib/resize-photo";
 import { supabaseBrowser } from "@/lib/supabase/browser";
@@ -13,6 +13,7 @@ const button = "rounded-xl bg-stone-800 px-5 py-3 text-lg font-medium text-white
 
 type Kid = { id: string; name: string };
 type Existing = { id: string; url: string };
+type Place = { lat: number; lng: number };
 type Picked = {
   key: string;
   blob: Blob;
@@ -21,6 +22,7 @@ type Picked = {
   height: number;
   takenDate?: string;
   takenAt: string | null;
+  gps?: Place;
 };
 
 export type MemoryFormProps = {
@@ -33,6 +35,7 @@ export type MemoryFormProps = {
     visibility: "private" | "family";
     childIds: string[];
     photos: Existing[];
+    location: Place | null;
   };
 };
 
@@ -54,6 +57,8 @@ function Form({ kids, today, memory }: MemoryFormProps) {
   const [childIds, setChildIds] = useState<string[]>(memory?.childIds ?? []);
   const [kept, setKept] = useState<Existing[]>(memory?.photos ?? []);
   const [picked, setPicked] = useState<Picked[]>([]);
+  const [location, setLocation] = useState<Place | null>(memory?.location ?? null);
+  const locationChanged = useRef(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -61,7 +66,8 @@ function Form({ kids, today, memory }: MemoryFormProps) {
   const room = MAX_PHOTOS - kept.length - picked.length;
 
   // Each photo is read and redrawn here, on the phone. The redraw drops all
-  // hidden details (GPS location included), so they never leave the phone.
+  // hidden details (GPS location included), so the uploaded FILE never carries
+  // them. The place is read first and saved separately (owners/editors only).
   async function addFiles(files: FileList | null) {
     if (!files?.length) return;
     setError(null);
@@ -74,15 +80,20 @@ function Form({ kids, today, memory }: MemoryFormProps) {
       try {
         const head = new Uint8Array(await file.slice(0, 256 * 1024).arrayBuffer());
         const info = readPhotoInfo(head);
-        const { blob, width, height } = await resizePhoto(file);
-        // Safety check: the file we'll upload must carry no hidden details at all.
-        const check = readPhotoInfo(new Uint8Array(await blob.arrayBuffer()));
-        if (check.hasGps || check.hasExif) throw new Error("hidden data left");
+        const resized = await resizePhoto(file);
+        // Some browsers (iPhone Safari) add a small EXIF section of their own
+        // when saving the redrawn photo: strip every such section, then check
+        // that the file we'll upload carries no hidden details at all.
+        const clean = stripMetadata(new Uint8Array(await resized.blob.arrayBuffer()));
+        const check = clean && readPhotoInfo(clean);
+        if (!clean || !check || check.hasGps || check.hasExif) throw new Error("hidden data left");
+        const blob = new Blob([clean as Uint8Array<ArrayBuffer>], { type: "image/jpeg" });
         added.push({
-          key: crypto.randomUUID(), blob, width, height,
+          key: crypto.randomUUID(), blob, width: resized.width, height: resized.height,
           preview: URL.createObjectURL(blob),
           takenDate: info.taken?.date,
           takenAt: takenAtIso(info.taken),
+          gps: info.gps,
         });
       } catch {
         failed++;
@@ -93,6 +104,12 @@ function Form({ kids, today, memory }: MemoryFormProps) {
     // Fill in the date from the earliest photo, unless the date was chosen by hand.
     const dates = added.map((a) => a.takenDate).filter(Boolean).sort() as string[];
     if (!dateTouched.current && dates.length && dates[0] <= today) setDate(dates[0]);
+    // Take the place from the first photo that has one, if there's none yet.
+    const firstPlace = added.find((a) => a.gps)?.gps;
+    if (firstPlace && !location) {
+      setLocation(firstPlace);
+      locationChanged.current = true;
+    }
     setBusy(null);
   }
 
@@ -113,6 +130,7 @@ function Form({ kids, today, memory }: MemoryFormProps) {
       date, note, visibility, childIds,
       removePhotoIds: removed,
       newPhotos: picked.map((p) => ({ width: p.width, height: p.height, bytes: p.blob.size, takenAt: p.takenAt })),
+      ...(locationChanged.current ? { location } : {}),
     }).catch(() => ({ error: "Couldn't save. Please check your connection and try again." }));
     if ("error" in result) {
       setError(result.error);
@@ -155,8 +173,21 @@ function Form({ kids, today, memory }: MemoryFormProps) {
             />
           </label>
         )}
-        <p className="text-sm text-stone-500">Location and other hidden details are removed on this phone before upload.</p>
+        <p className="text-sm text-stone-500">Hidden details (including location) are removed from the photo files on this phone before upload.</p>
       </section>
+
+      {location && (
+        <section className="flex items-start justify-between gap-3 rounded-xl bg-white px-4 py-3">
+          <p className="text-stone-700">
+            📍 Location saved
+            <span className="block text-sm text-stone-500">Only the owner and editors can see it, never viewers.</span>
+          </p>
+          <button type="button" className="shrink-0 text-stone-500 underline"
+            onClick={() => { setLocation(null); locationChanged.current = true; }}>
+            Remove location
+          </button>
+        </section>
+      )}
 
       <label className="flex flex-col gap-1 text-stone-600">
         Date

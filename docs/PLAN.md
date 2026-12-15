@@ -189,6 +189,7 @@ Each step ends with a **phone check**.
 - Pick photo(s), write a note, choose the date (it's filled in from the photo), tick which children are in it, and choose Private or Family. You can edit any of these later, and delete with an "Are you sure?" confirmation.
 - **How location is removed:** the phone reads the photo's date, then redraws the photo as a fresh image. GPS and other hidden details don't survive the redraw, so they never leave your phone. A test also checks uploaded files for any leftover location data.
 - **Phone check:** post a real photo, edit it, and delete a test post. Download a photo back and look at its info in your Photos app: no location.
+- **Decided during Step 4 (owner's choice):** the place a photo was taken is now kept, for a future map. It is read on the phone before the photo is cleaned, so the photo files still carry no location. It is saved separately on the memory, at full precision, with a "Remove location" button. **Only the owner and editors can see it; viewers never can**, even for Family memories. This is enforced by the database rules, with privacy tests.
 
 ### Step 5: Family sharing and removing members
 - The Family page: invite someone as a viewer or editor, see who's pending and who has joined, and remove people.
@@ -235,7 +236,10 @@ Vercel/GitHub secrets or the database. Jobs log counts, never contents.
 - Only the owner invites or removes members. The last owner can't be removed.
 - Login is by 6-digit email code only. No sign-in links in any email.
 - Photo files follow their memory's rules. Signed links expire in 10 min.
-- Location/EXIF data is stripped on the device before upload.
+- Photo FILES are stripped of location/EXIF on the device before upload.
+- A memory's place (read from its photo on the device) is stored only in
+  memory_locations: owners and editors can see it, viewers never can, and
+  it can be removed. (Owner's decision, Step 4.)
 
 ## The real family project ("memories-family")
 - ONLY two things may touch it: the approved GitHub release pipeline
@@ -266,7 +270,7 @@ Vercel/GitHub secrets or the database. Jobs log counts, never contents.
 5. **A public repository is a sound choice, but it needs ongoing care.** The personal-info check and secret masking catch most mistakes, but not everything. For example, a commit message mentioning a child's name stays visible in the history forever, even after it's fixed. If that ever worries you, switching to private + GitHub Pro ($4/month) later is easy. On Pro, the Approve button becomes "only you can start the release job".
 
 ## Later (not in version 1)
-Daily reminders · group sharing · comments · reactions · search · monthly recaps · export/download everything · age slider and "then vs. now" · "On this day" · voice notes · short videos (with a length cap) · time capsules · offline mode and phone notifications.
+Daily reminders · a map of memories, and browsing by place · group sharing · comments · reactions · search · monthly recaps · export/download everything · age slider and "then vs. now" · "On this day" · voice notes · short videos (with a length cap) · time capsules · offline mode and phone notifications.
 
 ## How everything is checked
 - **Privacy tests** on every change. They cover invite-only, all the roles, member removal, photo files and the heartbeat table.

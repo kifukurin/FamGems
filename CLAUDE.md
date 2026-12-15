@@ -13,7 +13,10 @@ Commits must use a no-reply author email.
 - Only the owner invites or removes members. The last owner can't be removed.
 - Login is by 6-digit email code only. No sign-in links in any email.
 - Photo files follow their memory's rules. Signed links expire in 10 min.
-- Location/EXIF data is stripped on the device before upload.
+- Photo FILES are stripped of location/EXIF on the device before upload.
+- A memory's place (read from its photo on the device) is stored only in
+  memory_locations: owners and editors can see it, viewers never can, and
+  it can be removed. (Owner's decision, Step 4.)
 
 ## The real family project ("memories-family")
 - ONLY two things may touch it: the approved GitHub release pipeline
