@@ -1,0 +1,115 @@
+# Nightly job (3:17 am Singapore time). In order:
+#
+#   family        In the family project: write a heartbeat (so the free
+#                 project never pauses), delete the accounts behind invitations
+#                 that expired unused, back up the database and any new photo
+#                 files to the private R2 bucket. On Sundays (or when started
+#                 by hand with "restore"), also run the restore drill.
+#   test-project  Heartbeat and the same clean-up in the test project.
+#   report        Tells Healthchecks.io "done" or "failed". If this job never
+#                 reports at all, Healthchecks.io emails the owner anyway.
+#
+# The family project's settings live in the "nightly" GitHub environment,
+# which only the main branch may use. Logs show counts only, never contents.
+name: nightly
+
+on:
+  schedule:
+    - cron: "17 19 * * *" # 19:17 UTC = 3:17 am in Singapore
+  workflow_dispatch:
+    inputs:
+      drill:
+        description: "Run a drill as well"
+        type: choice
+        options: [none, restore, practice-failure]
+        default: none
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  family:
+    runs-on: ubuntu-latest
+    environment: nightly
+    timeout-minutes: 60
+    env:
+      DB_URL: ${{ secrets.DB_URL }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      HEALTHCHECK_URL: ${{ secrets.HEALTHCHECK_URL }}
+    steps:
+      - name: Tell Healthchecks.io the job has started
+        run: |
+          if [ -n "$HEALTHCHECK_URL" ]; then curl -fsS -m 10 --retry 3 "$HEALTHCHECK_URL/start" >/dev/null || true; fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Practice failure (drill)
+        if: inputs.drill == 'practice-failure'
+        run: |
+          echo "This run fails on purpose, so the owner can see the alert email arrive."
+          exit 1
+      - name: Heartbeat
+        run: |
+          removed=$(psql "$DB_URL" -XAtq -v ON_ERROR_STOP=1 -c "select private.nightly_heartbeat('nightly')")
+          echo "Heartbeat written. Old heartbeats removed: $removed"
+      - name: Delete accounts behind expired, unused invitations
+        run: |
+          deleted=$(psql "$DB_URL" -XAtq -v ON_ERROR_STOP=1 -c "select private.delete_expired_invite_accounts()")
+          echo "Accounts deleted: $deleted"
+      - name: Back up the database
+        run: scripts/backup-database.sh "daily/$(date -u +%F)/database.tar.gz"
+      - name: Back up photo files
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/nightly-photos.mts
+      - name: Restore drill (Sundays, or when asked)
+        env:
+          ASKED: ${{ inputs.drill == 'restore' }}
+        run: |
+          if [ "$ASKED" = true ] || [ "$(date -u +%u)" = 7 ]; then scripts/restore-drill.sh
+          else echo "No drill tonight (it runs on Sundays)."; fi
+
+  test-project:
+    runs-on: ubuntu-latest
+    environment: test
+    timeout-minutes: 10
+    env:
+      DB_URL: ${{ secrets.DB_URL }}
+    steps:
+      - name: Heartbeat and clean-up in the test project
+        run: |
+          removed=$(psql "$DB_URL" -XAtq -v ON_ERROR_STOP=1 -c "select private.nightly_heartbeat('nightly')")
+          deleted=$(psql "$DB_URL" -XAtq -v ON_ERROR_STOP=1 -c "select private.delete_expired_invite_accounts()")
+          echo "Heartbeat written. Old heartbeats removed: $removed. Accounts deleted: $deleted"
+
+  report:
+    needs: [family, test-project]
+    if: always()
+    runs-on: ubuntu-latest
+    environment: nightly
+    steps:
+      - name: Report to Healthchecks.io
+        env:
+          HEALTHCHECK_URL: ${{ secrets.HEALTHCHECK_URL }}
+          FAMILY: ${{ needs.family.result }}
+          TEST: ${{ needs.test-project.result }}
+        run: |
+          if [ -z "$HEALTHCHECK_URL" ]; then echo "Missing setting: HEALTHCHECK_URL. Nobody would be alerted."; exit 1; fi
+          if [ "$FAMILY" = "success" ] && [ "$TEST" = "success" ]; then
+            curl -fsS -m 10 --retry 3 "$HEALTHCHECK_URL" >/dev/null
+            echo "Reported: done."
+          else
+            curl -fsS -m 10 --retry 3 "$HEALTHCHECK_URL/fail" >/dev/null
+            echo "Reported: FAILED (family project: $FAMILY, test project: $TEST)."
+            exit 1
+          fi

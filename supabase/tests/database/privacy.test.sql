@@ -532,5 +532,63 @@ select pg_temp.as_user('00000000-0000-0000-0000-0000000000a3');
 select throws_ok($$ select public.accept_invitation() $$, 'P0002', null, 'an already-used invitation does not work');
 select pg_temp.as_admin();
 
+-------------------------------------------------------------------------------
+-- Nightly job: only the database admin can run it. It deletes the accounts
+-- behind invitations that expired unused, and nobody else's.
+-------------------------------------------------------------------------------
+insert into auth.users (id, email) values
+  ('00000000-0000-0000-0000-0000000000b1', 'Mixed@Example.test'),
+  ('00000000-0000-0000-0000-0000000000b2', 'two-families@example.test');
+insert into public.invitations (family_id, email, role, expires_at, accepted_at) values
+  ((select f from t), 'mixed@example.test', 'viewer', now() - interval '2 days', null),
+  ((select f from t), 'two-families@example.test', 'viewer', now() - interval '2 days', null),
+  ((select g from t), 'two-families@example.test', 'viewer', now() + interval '3 days', null),
+  ((select f from t), 'editor@example.test', 'editor', now() - interval '2 days', null);
+
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select throws_ok($$ select private.delete_expired_invite_accounts() $$, '42501', null,
+  'nightly: the owner cannot run the account clean-up');
+select throws_ok($$ select private.nightly_heartbeat('x') $$, '42501', null,
+  'nightly: the owner cannot write a heartbeat');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+select throws_ok($$ select private.delete_expired_invite_accounts() $$, '42501', null,
+  'nightly: a viewer cannot run the account clean-up');
+select pg_temp.as_anon();
+select throws_ok($$ select private.delete_expired_invite_accounts() $$, '42501', null,
+  'nightly: signed-out visitors cannot run the account clean-up');
+select pg_temp.as_admin();
+set local role service_role;
+select throws_ok($$ select private.delete_expired_invite_accounts() $$, '42501', null,
+  'nightly: the app server''s key cannot run the account clean-up');
+select throws_ok($$ select private.nightly_heartbeat('x') $$, '42501', null,
+  'nightly: the app server''s key cannot write a heartbeat');
+reset role;
+select pg_temp.as_admin();
+
+select is(private.delete_expired_invite_accounts(), 2,
+  'nightly: deletes exactly the two accounts whose invitation expired unused');
+select is((select count(*)::int from auth.users where id = '00000000-0000-0000-0000-0000000000a2'), 0,
+  'nightly: the expired-invite account is gone');
+select is((select count(*)::int from auth.users where id = '00000000-0000-0000-0000-0000000000b1'), 0,
+  'nightly: matches the invitation whatever the email''s capital letters');
+select is((select count(*)::int from auth.users where id = '00000000-0000-0000-0000-0000000000b2'), 1,
+  'nightly: keeps an account that still has an open invitation elsewhere');
+select is((select count(*)::int from auth.users where id = '00000000-0000-0000-0000-00000000000e'), 1,
+  'nightly: never deletes a family member, even with an old expired invitation');
+select is((select count(*)::int from auth.users where id in (
+    '00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000d',
+    '00000000-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-0000000000f0')), 4,
+  'nightly: keeps the owner, the other family''s owner, and accounts without an expired invitation');
+select is((select count(*)::int from public.invitations where email = 'late@example.test'), 1,
+  'nightly: the expired invitation stays, so the owner can still send it again');
+select is(private.delete_expired_invite_accounts(), 0, 'nightly: a second run deletes nothing');
+
+delete from public.heartbeats;
+select is((select sum(private.nightly_heartbeat('nightly-' || n))::int from generate_series(1, 35) n), 5,
+  'nightly: heartbeats beyond the latest 30 are removed');
+select is((select count(*)::int from public.heartbeats), 30, 'nightly: exactly 30 heartbeats are kept');
+select is((select count(*)::int from public.heartbeats where source = 'nightly-35'), 1,
+  'nightly: the newest heartbeat is kept');
+
 select * from finish();
 rollback;

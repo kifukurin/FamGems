@@ -33,3 +33,16 @@ owner's Approve. Only `main` may use either.
 | `OWNER_EMAIL`, `FAMILY_NAME` | production | One-time setup only | Edit the secret |
 | `R2_ACCOUNT_ID`, `R2_BUCKET` | production | Where backups go | Cloudflare → R2 |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | production | Write backups to the private bucket only | Cloudflare → R2 → Manage API tokens → roll the token |
+
+## The nightly job's settings (GitHub → Settings → Environments → `nightly`)
+A separate environment so the nightly job can run unattended. It needs no
+Approve, so it is locked instead: **Deployment branches: `main` only**.
+Values are copies of the family project's ones above.
+
+| Name | What it's for | How to replace it |
+|---|---|---|
+| `DB_URL` | Heartbeat, invitation clean-up, database backup | As `DB_URL` above (update `production` too) |
+| `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | Download photo files to back them up | As above (update `production` and Vercel too) |
+| `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Write, list and tidy the private backup bucket | As above (update `production` too) |
+| `HEALTHCHECK_URL` | The Healthchecks.io ping address ("done" / "failed") | Healthchecks.io → the check → copy its ping URL. Harmless if leaked. |
+

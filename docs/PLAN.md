@@ -221,6 +221,14 @@ Every night, in this order:
 
 **Phone check:** see today's backup folder in Cloudflare, the heartbeat rows in both projects, and the alert email.
 
+**Decided during Step 7:**
+- **The nightly job runs unattended** from its own GitHub environment, `nightly`, which only the main branch may use (an Approve every night isn't practical). Database releases still need your Approve.
+- **Backup layout in R2:** `photos/` (a copy of every photo file), `deleted/<date>/` (photo files deleted in the app, kept 30 days), `daily/<date>/` (nightly database exports, kept 30 days), `pre-release/` (exports taken before each release, kept 90 days). Only new photos are copied each night, to stay within Supabase's free download allowance.
+- **Safety stop:** if more than a fifth of the backed-up photos (and more than 10) seem deleted in one night, the job changes nothing and alerts you.
+- **Expired invitations:** the nightly job deletes the login accounts behind invitations that expired unused; the invitation itself stays listed so you can still tap "Send again".
+- **Restore drill:** restores the newest backup into a throwaway database inside the GitHub job, never into the test project (that would put real family data there). It checks the numbers match the live database, the privacy rules came back, and every photo file is in the backup. It runs every Sunday, and on request.
+- **Failure drill:** started by hand ("practice-failure"), it fails on purpose without breaking any key.
+
 ---
 
 ## Draft `CLAUDE.md` (written in Step 1)
