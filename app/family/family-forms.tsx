@@ -1,7 +1,7 @@
 "use client";
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
-import { cancelInvitation, inviteMember, removeMember, resendInvitation, type FamilyState } from "./actions";
+import { cancelInvitation, changeRole, inviteMember, removeMember, resendInvitation, type FamilyState } from "./actions";
 
 const input =
   "w-full rounded-xl border border-stone-300 bg-white px-4 py-3 text-lg outline-none focus:border-stone-500";
@@ -61,18 +61,35 @@ export function PendingRow({ id, email, role, status }: { id: string; email: str
 }
 
 export function MemberRow({ userId, email, role, isMe }: { userId: string; email: string; role: string; isMe: boolean }) {
+  const [state, change, changing] = useActionState<FamilyState, FormData>(changeRole, {});
+  const canManage = !isMe && role !== "owner";
+  const next = role === "editor" ? "viewer" : "editor";
+  const warning = next === "editor"
+    ? `Make ${email} an editor? They'll also see Private memories and where memories happened, and can post.`
+    : `Make ${email} a viewer? They'll only see Family memories, no places, and can't post or edit. Memories they posted stay.`;
   return (
-    <li className="flex items-center justify-between gap-3 rounded-2xl bg-white p-4 shadow-sm">
+    <li className="flex flex-col gap-2 rounded-2xl bg-white p-4 shadow-sm">
       <span className="flex min-w-0 flex-col">
         <span className="break-all font-medium">{email}{isMe && <span className="font-normal text-stone-500"> (you)</span>}</span>
         <span className="text-sm text-stone-500">{roleName[role] ?? role}</span>
       </span>
-      {!isMe && role !== "owner" && (
-        <form action={removeMember}
-          onSubmit={(e) => { if (!confirm(`Remove ${email} from the family? They'll lose access straight away.`)) e.preventDefault(); }}>
-          <input type="hidden" name="userId" value={userId} />
-          <Submit label="Remove" busy="Removing…" />
-        </form>
+      {state.error && <p role="alert" className="text-red-700">{state.error}</p>}
+      {state.message && <p role="status" className="text-green-800">{state.message}</p>}
+      {canManage && (
+        <div className="flex gap-4">
+          <form action={change} onSubmit={(e) => { if (!confirm(warning)) e.preventDefault(); }}>
+            <input type="hidden" name="userId" value={userId} />
+            <input type="hidden" name="role" value={next} />
+            <button disabled={changing} className="text-stone-700 underline disabled:opacity-50">
+              {changing ? "Changing…" : `Make ${roleName[next].toLowerCase()}`}
+            </button>
+          </form>
+          <form action={removeMember}
+            onSubmit={(e) => { if (!confirm(`Remove ${email} from the family? They'll lose access straight away.`)) e.preventDefault(); }}>
+            <input type="hidden" name="userId" value={userId} />
+            <Submit label="Remove" busy="Removing…" />
+          </form>
+        </div>
       )}
     </li>
   );

@@ -369,6 +369,48 @@ select throws_ok($$ select public.account_id_for_email('owner@example.test') $$,
 select pg_temp.as_admin();
 
 -------------------------------------------------------------------------------
+-- Changing access: only the owner switches people between viewer and editor,
+-- and the new access applies straight away
+-------------------------------------------------------------------------------
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
+select is(
+  pg_temp.changed($q$ update public.family_members set role = 'editor'
+              where user_id = '00000000-0000-0000-0000-00000000000b' $q$), 0, 'editor: cannot change someone''s access');
+select is(
+  pg_temp.changed($q$ update public.family_members set role = 'viewer'
+              where user_id = '00000000-0000-0000-0000-00000000000a' $q$), 0, 'editor: cannot demote the owner');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+select is(
+  pg_temp.changed($q$ update public.family_members set role = 'editor'
+              where user_id = '00000000-0000-0000-0000-00000000000b' $q$), 0, 'viewer: cannot make themselves an editor');
+select is((select count(*)::int from public.memories where id = '30000000-0000-0000-0000-00000000000a'), 0,
+  'viewer: cannot see the private memory before the change');
+select is((select count(*)::int from public.memory_locations), 0, 'viewer: sees no places before the change');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select is(
+  pg_temp.changed($q$ update public.family_members set role = 'editor'
+              where user_id = '00000000-0000-0000-0000-00000000000b' $q$), 1, 'owner: can make a viewer an editor');
+select is(
+  pg_temp.changed($q$ update public.family_members set role = 'viewer'
+              where user_id = '00000000-0000-0000-0000-0000000000f0' $q$), 0, 'owner: cannot change access in another family');
+select throws_ok(
+  $$ update public.family_members set role = 'boss' where user_id = '00000000-0000-0000-0000-00000000000b' $$,
+  '23514', null, 'roles are only owner, editor or viewer');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+select is((select count(*)::int from public.memories where id = '30000000-0000-0000-0000-00000000000a'), 1,
+  'made editor: sees the private memory straight away');
+select ok((select count(*)::int from public.memory_locations) > 0, 'made editor: sees places straight away');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select is(
+  pg_temp.changed($q$ update public.family_members set role = 'viewer'
+              where user_id = '00000000-0000-0000-0000-00000000000b' $q$), 1, 'owner: can make an editor a viewer');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+select is((select count(*)::int from public.memories where id = '30000000-0000-0000-0000-00000000000a'), 0,
+  'made viewer again: the private memory is hidden straight away');
+select is((select count(*)::int from public.memory_locations), 0, 'made viewer again: places are hidden straight away');
+select pg_temp.as_admin();
+
+-------------------------------------------------------------------------------
 -- Removing a member: access ends immediately
 -------------------------------------------------------------------------------
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
