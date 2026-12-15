@@ -74,6 +74,17 @@ export async function saveMemory(raw: unknown): Promise<SaveResult> {
     if (error) return { error: "Couldn't tag the children. Please try again." };
   }
 
+  // Where it happened. Kept apart from the memory: only the owner and
+  // editors can ever see it (the database's rules make sure of that).
+  if (input.location === null) {
+    await db.from("memory_locations").delete().eq("memory_id", id);
+  } else if (input.location) {
+    const { error } = await db
+      .from("memory_locations")
+      .upsert({ memory_id: id, latitude: input.location.lat, longitude: input.location.lng });
+    if (error) return { error: "Couldn't save the location. Please try again." };
+  }
+
   const uploads: { photoId: string; path: string }[] = [];
   if (input.newPhotos.length) {
     const rows = input.newPhotos.map((p, i) => ({

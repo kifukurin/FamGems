@@ -62,6 +62,13 @@ insert into storage.objects (bucket_id, name) values
   ('photos', (select f from t) || '/30000000-0000-0000-0000-00000000000a/p1.jpg'),
   ('photos', (select f from t) || '/30000000-0000-0000-0000-00000000000b/p2.jpg');
 
+-- Places (where a memory happened) for all four memories.
+insert into public.memory_locations (memory_id, latitude, longitude) values
+  ('30000000-0000-0000-0000-00000000000a', 1.30, 103.80),
+  ('30000000-0000-0000-0000-00000000000b', 1.31, 103.81),
+  ('30000000-0000-0000-0000-00000000000c', 1.32, 103.82),
+  ('30000000-0000-0000-0000-00000000000d', 1.33, 103.83);
+
 insert into public.invitations (family_id, email, role, expires_at, accepted_at) values
   ((select f from t), 'invited@example.test', 'viewer', now() + interval '7 days', null),
   ((select f from t), 'late@example.test', 'viewer', now() - interval '1 day', null),
@@ -262,6 +269,76 @@ select throws_ok(
   $$ insert into public.invitations (family_id, email, role, invited_by) values
      ((select f from t), 'x@example.test', 'viewer', '00000000-0000-0000-0000-00000000000b') $$,
   '42501', null, 'viewer: cannot invite');
+select pg_temp.as_admin();
+
+-------------------------------------------------------------------------------
+-- Places: only the owner and editors see where memories happened
+-------------------------------------------------------------------------------
+select is(
+  (select family_id from public.memory_locations where memory_id = '30000000-0000-0000-0000-00000000000d'),
+  (select g from t), 'a place takes its family from its memory');
+
+select pg_temp.as_anon();
+select throws_ok($$ select count(*) from public.memory_locations $$, '42501', null, 'anon: cannot read places');
+
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+select is((select count(*)::int from public.memory_locations), 0, 'stranger: sees no places');
+
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+select is((select count(*)::int from public.memories where visibility = 'family'), 2, 'viewer: does see the family memories');
+select is((select count(*)::int from public.memory_locations), 0, 'viewer: sees no places, not even of family memories');
+select throws_ok(
+  $$ insert into public.memory_locations (memory_id, latitude, longitude)
+     values ('30000000-0000-0000-0000-00000000000b', 0, 0) $$,
+  '42501', null, 'viewer: cannot add a place');
+select is(pg_temp.changed($q$ update public.memory_locations set latitude = 0 $q$), 0, 'viewer: cannot change places');
+select is(pg_temp.changed($q$ delete from public.memory_locations $q$), 0, 'viewer: cannot remove places');
+
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
+select is((select count(*)::int from public.memory_locations), 3, 'editor: sees the places of all our family''s memories');
+select is(
+  pg_temp.changed($q$ update public.memory_locations set latitude = 0
+                      where memory_id = '30000000-0000-0000-0000-00000000000b' $q$),
+  0, 'editor: cannot change the place of the owner''s memory');
+select is(
+  pg_temp.changed($q$ delete from public.memory_locations
+                      where memory_id = '30000000-0000-0000-0000-00000000000b' $q$),
+  0, 'editor: cannot remove the place of the owner''s memory');
+select is(
+  pg_temp.changed($q$ delete from public.memory_locations
+                      where memory_id = '30000000-0000-0000-0000-00000000000c' $q$),
+  1, 'editor: can remove the place of their own memory');
+select is(
+  pg_temp.changed($q$ insert into public.memory_locations (memory_id, latitude, longitude)
+                      values ('30000000-0000-0000-0000-00000000000c', 1.4, 103.9) $q$),
+  1, 'editor: can set the place of their own memory');
+select throws_ok(
+  $$ insert into public.memory_locations (memory_id, latitude, longitude)
+     values ('30000000-0000-0000-0000-00000000000d', 0, 0) $$,
+  '42501', null, 'editor: cannot add a place to another family''s memory');
+
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select is((select count(*)::int from public.memory_locations), 3, 'owner: sees our family''s places, not other families''');
+select is(
+  pg_temp.changed($q$ update public.memory_locations set latitude = 1.5
+                      where memory_id = '30000000-0000-0000-0000-00000000000c' $q$),
+  1, 'owner: can change the place of an editor''s memory');
+select throws_ok(
+  $$ update public.memory_locations set latitude = 91 where memory_id = '30000000-0000-0000-0000-00000000000c' $$,
+  '23514', null, 'a place must be a real spot on Earth');
+select throws_ok(
+  $$ update public.memory_locations set memory_id = '30000000-0000-0000-0000-00000000000b'
+     where memory_id = '30000000-0000-0000-0000-00000000000c' $$,
+  'P0001', null, 'a place cannot be moved to another memory');
+insert into public.memories (id, family_id, author_id, memory_date, visibility) values
+  ('30000000-0000-0000-0000-0000000000ee', (select f from t), '00000000-0000-0000-0000-00000000000a', '2026-02-01', 'private');
+insert into public.memory_locations (memory_id, latitude, longitude) values ('30000000-0000-0000-0000-0000000000ee', 1, 103);
+select is(
+  pg_temp.changed($q$ delete from public.memories where id = '30000000-0000-0000-0000-0000000000ee' $q$),
+  1, 'owner: deletes a memory');
+select is(
+  (select count(*)::int from public.memory_locations where memory_id = '30000000-0000-0000-0000-0000000000ee'),
+  0, 'deleting a memory deletes its place too');
 select pg_temp.as_admin();
 
 -------------------------------------------------------------------------------

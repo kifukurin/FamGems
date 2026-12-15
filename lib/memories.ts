@@ -16,6 +16,9 @@ export type Memory = {
   photos: MemoryPhoto[];
   children: MemoryChild[];
   canEdit: boolean;
+  // Only ever filled in for the owner and editors (the database hides it
+  // from everyone else).
+  location: { lat: number; lng: number } | null;
 };
 
 type Row = {
@@ -26,10 +29,11 @@ type Row = {
   author_id: string | null;
   photos: { id: string; storage_path: string; width: number | null; height: number | null; position: number }[];
   memory_children: { children: MemoryChild | MemoryChild[] | null }[];
+  memory_locations?: { latitude: number; longitude: number } | { latitude: number; longitude: number }[] | null;
 };
 
 const SELECT =
-  "id, memory_date, note, visibility, author_id, photos(id, storage_path, width, height, position), memory_children(children(id, name, birthdate))";
+  "id, memory_date, note, visibility, author_id, photos(id, storage_path, width, height, position), memory_children(children(id, name, birthdate)), memory_locations(latitude, longitude)";
 
 // Owners change anything; editors only what they posted; viewers nothing.
 // (The database enforces the same rule; this only decides which buttons show.)
@@ -71,6 +75,7 @@ async function withLinks(me: MyFamily, rows: Row[], photosEach: number): Promise
     visibility: r.visibility,
     authorId: r.author_id,
     canEdit: canEditMemory(me, r.author_id),
+    location: place(r.memory_locations),
     photos: r.photos
       .filter((p) => urls.has(p.storage_path))
       .map((p) => ({ id: p.id, url: urls.get(p.storage_path)!, width: p.width, height: p.height })),
@@ -78,6 +83,11 @@ async function withLinks(me: MyFamily, rows: Row[], photosEach: number): Promise
       .flatMap((mc) => (Array.isArray(mc.children) ? mc.children : mc.children ? [mc.children] : []))
       .sort((a, b) => a.birthdate.localeCompare(b.birthdate)),
   }));
+}
+
+function place(l: Row["memory_locations"]) {
+  const one = Array.isArray(l) ? l[0] : l;
+  return one ? { lat: one.latitude, lng: one.longitude } : null;
 }
 
 /** "9 March 2024" */

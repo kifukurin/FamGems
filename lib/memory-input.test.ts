@@ -41,3 +41,16 @@ test("checks photo details and the photo limit", () => {
 test("limits the note length", () => {
   assert.equal(typeof checkMemoryInput({ ...good, note: "x".repeat(10001) }, 2026), "string");
 });
+
+test("location: a place, a removal, or no change", () => {
+  const withPlace = checkMemoryInput({ ...good, location: { lat: 1.29, lng: 103.85 } }, 2026);
+  assert.ok(typeof withPlace === "object");
+  assert.deepEqual(withPlace.location, { lat: 1.29, lng: 103.85 });
+  const removed = checkMemoryInput({ ...good, location: null }, 2026);
+  assert.ok(typeof removed === "object" && removed.location === null);
+  const unchanged = checkMemoryInput(good, 2026);
+  assert.ok(typeof unchanged === "object" && !("location" in unchanged));
+  for (const location of [{ lat: 91, lng: 0 }, { lat: 0, lng: -181 }, { lat: "1", lng: 2 }, { lat: NaN, lng: 0 }, "here"]) {
+    assert.equal(typeof checkMemoryInput({ ...good, location }, 2026), "string", JSON.stringify(location));
+  }
+});

@@ -15,6 +15,8 @@ export type MemoryInput = {
   childIds: string[];
   removePhotoIds: string[];
   newPhotos: NewPhoto[];
+  // Where it happened: a place to save, null to remove it, missing = no change.
+  location?: { lat: number; lng: number } | null;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -62,8 +64,21 @@ export function checkMemoryInput(raw: unknown, thisYear: number): MemoryInput | 
   }
   if (newPhotos.length > MAX_PHOTOS) return `Up to ${MAX_PHOTOS} photos per memory.`;
 
+  let location: MemoryInput["location"];
+  if (r.location === null) location = null;
+  else if (r.location !== undefined) {
+    const l = r.location as Record<string, unknown>;
+    const lat = l?.lat, lng = l?.lng;
+    if (typeof lat !== "number" || typeof lng !== "number" || !Number.isFinite(lat) || !Number.isFinite(lng)
+        || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+      return "That location couldn't be read.";
+    }
+    location = { lat, lng };
+  }
+
   return {
     ...(id ? { id } : {}),
+    ...(location !== undefined ? { location } : {}),
     date, note, visibility,
     childIds: [...new Set(childIds as string[])],
     removePhotoIds: [...new Set(removePhotoIds as string[])],
