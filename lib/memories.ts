@@ -1,11 +1,15 @@
 import "server-only";
+import { ageLabel } from "@/lib/age";
 import type { MyFamily } from "@/lib/family";
+import type { TimelineItem } from "@/lib/timeline";
 
 // Photo links work for 10 minutes only (see CLAUDE.md), so a link that leaks
 // stops working quickly. Pages ask for fresh links every time they load.
 export const PHOTO_LINK_SECONDS = 600;
 
-export type MemoryPhoto = { id: string; url: string; width: number | null; height: number | null };
+// url: the photo itself. small: its timeline preview, or the photo itself
+// for photos posted before previews existed.
+export type MemoryPhoto = { id: string; url: string; small: string; width: number | null; height: number | null };
 export type MemoryChild = { id: string; name: string; birthdate: string };
 export type Memory = {
   id: string;
@@ -27,13 +31,13 @@ type Row = {
   note: string | null;
   visibility: "private" | "family";
   author_id: string | null;
-  photos: { id: string; storage_path: string; width: number | null; height: number | null; position: number }[];
+  photos: { id: string; storage_path: string; thumb_path: string | null; width: number | null; height: number | null; position: number }[];
   memory_children: { children: MemoryChild | MemoryChild[] | null }[];
   memory_locations?: { latitude: number; longitude: number } | { latitude: number; longitude: number }[] | null;
 };
 
 const SELECT =
-  "id, memory_date, note, visibility, author_id, photos(id, storage_path, width, height, position), memory_children(children(id, name, birthdate)), memory_locations(latitude, longitude)";
+  "id, memory_date, note, visibility, author_id, photos(id, storage_path, thumb_path, width, height, position), memory_children(children(id, name, birthdate)), memory_locations(latitude, longitude)";
 
 // Owners change anything; editors only what they posted; viewers nothing.
 // (The database enforces the same rule; this only decides which buttons show.)
@@ -41,15 +45,29 @@ export function canEditMemory(me: MyFamily, authorId: string | null) {
   return me.role === "owner" || (me.role === "editor" && authorId === me.userId);
 }
 
-/** Memories the signed-in person may see, newest first. */
-export async function listMemories(me: MyFamily, limit = 20, photosEach = 1): Promise<Memory[]> {
-  const { data } = await me.supabase
+export const PAGE_SIZE = 20;
+
+/**
+ * Memories the signed-in person may see, newest first, a page at a time.
+ * With childId: only memories that child is in. (The database's rules
+ * decide which memories each person may see at all.)
+ */
+export async function listMemories(
+  me: MyFamily,
+  { offset = 0, limit = PAGE_SIZE, childId }: { offset?: number; limit?: number; childId?: string } = {},
+): Promise<Memory[]> {
+  // "only:" is a second, filtering link to the children, so the memory
+  // still lists all of its children (for their ages), not just this one.
+  let query = me.supabase
     .from("memories")
-    .select(SELECT)
+    .select(childId ? `${SELECT}, only:memory_children!inner(child_id)` : SELECT);
+  if (childId) query = query.eq("only.child_id", childId);
+  const { data } = await query
     .order("memory_date", { ascending: false })
     .order("created_at", { ascending: false })
-    .limit(limit);
-  return withLinks(me, (data ?? []) as Row[], photosEach);
+    .order("id", { ascending: false })
+    .range(offset, offset + limit - 1);
+  return withLinks(me, (data ?? []) as unknown as Row[], 1);
 }
 
 /** One memory, or null if it doesn't exist or this person may not see it. */
@@ -61,11 +79,13 @@ export async function getMemory(me: MyFamily, id: string): Promise<Memory | null
 
 async function withLinks(me: MyFamily, rows: Row[], photosEach: number): Promise<Memory[]> {
   const sorted = rows.map((r) => ({ ...r, photos: [...r.photos].sort((a, b) => a.position - b.position).slice(0, photosEach) }));
-  const paths = sorted.flatMap((r) => r.photos.map((p) => p.storage_path));
+  // Links for each photo and its preview (if it has one). A file whose
+  // upload never finished has no link: such a photo is skipped, and a
+  // missing preview falls back to the photo itself.
+  const paths = sorted.flatMap((r) => r.photos.flatMap((p) => (p.thumb_path ? [p.storage_path, p.thumb_path] : [p.storage_path])));
   const urls = new Map<string, string>();
   if (paths.length) {
     const { data } = await me.supabase.storage.from("photos").createSignedUrls(paths, PHOTO_LINK_SECONDS);
-    // A photo whose upload never finished has no file, so no link: it's skipped.
     for (const s of data ?? []) if (s.path && s.signedUrl && !s.error) urls.set(s.path, s.signedUrl);
   }
   return sorted.map((r) => ({
@@ -78,7 +98,10 @@ async function withLinks(me: MyFamily, rows: Row[], photosEach: number): Promise
     location: place(r.memory_locations),
     photos: r.photos
       .filter((p) => urls.has(p.storage_path))
-      .map((p) => ({ id: p.id, url: urls.get(p.storage_path)!, width: p.width, height: p.height })),
+      .map((p) => {
+        const url = urls.get(p.storage_path)!;
+        return { id: p.id, url, small: (p.thumb_path && urls.get(p.thumb_path)) || url, width: p.width, height: p.height };
+      }),
     children: r.memory_children
       .flatMap((mc) => (Array.isArray(mc.children) ? mc.children : mc.children ? [mc.children] : []))
       .sort((a, b) => a.birthdate.localeCompare(b.birthdate)),
@@ -95,4 +118,16 @@ export function longDate(isoDate: string) {
   return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString("en-GB", {
     day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
   });
+}
+
+/** What the timeline shows for each memory (see lib/timeline.ts). */
+export function toTimeline(memories: Memory[]): TimelineItem[] {
+  return memories.map((m) => ({
+    id: m.id,
+    date: m.date,
+    note: m.note,
+    visibility: m.visibility,
+    picture: m.photos[0]?.small ?? null,
+    ages: m.children.map((c) => ({ name: c.name, age: ageLabel(c.birthdate, m.date) })),
+  }));
 }

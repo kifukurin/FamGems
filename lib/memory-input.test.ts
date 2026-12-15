@@ -35,6 +35,12 @@ test("checks photo details and the photo limit", () => {
   assert.equal(ok.newPhotos[1].takenAt, null);
   assert.equal(typeof checkMemoryInput({ ...good, newPhotos: [{ ...p, bytes: 50 * 1024 * 1024 }] }, 2026), "string");
   assert.equal(typeof checkMemoryInput({ ...good, newPhotos: [{ ...p, width: -1 }] }, 2026), "string");
+  // Small previews: optional, and must be a sensible size
+  assert.equal(ok.newPhotos[0].previewBytes, null);
+  const withPreview = checkMemoryInput({ ...good, newPhotos: [{ ...p, previewBytes: 40000 }] }, 2026);
+  assert.ok(typeof withPreview !== "string" && withPreview.newPhotos[0].previewBytes === 40000);
+  assert.equal(typeof checkMemoryInput({ ...good, newPhotos: [{ ...p, previewBytes: 5 * 1024 * 1024 }] }, 2026), "string");
+  assert.equal(typeof checkMemoryInput({ ...good, newPhotos: [{ ...p, previewBytes: "big" }] }, 2026), "string");
   assert.equal(typeof checkMemoryInput({ ...good, newPhotos: Array(MAX_PHOTOS + 1).fill(p) }, 2026), "string");
 });
 

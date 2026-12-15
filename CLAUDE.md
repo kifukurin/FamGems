@@ -14,6 +14,8 @@ Commits must use a no-reply author email.
 - Login is by 6-digit email code only. No sign-in links in any email.
 - Photo files follow their memory's rules. Signed links expire in 10 min.
 - Photo FILES are stripped of location/EXIF on the device before upload.
+  So are their small timeline previews (photos.thumb_path), which follow
+  exactly the same privacy rules as the photo itself.
 - A memory's place (read from its photo on the device) is stored only in
   memory_locations: owners and editors can see it, viewers never can, and
   it can be removed. (Owner's decision, Step 4.)

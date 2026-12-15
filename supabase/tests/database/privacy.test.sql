@@ -369,6 +369,87 @@ select throws_ok($$ select public.account_id_for_email('owner@example.test') $$,
 select pg_temp.as_admin();
 
 -------------------------------------------------------------------------------
+-- Preview pictures: exactly the same rules as the photo files
+-------------------------------------------------------------------------------
+-- Two previews that exist (private memory a, family memory b), and one
+-- photo on memory b whose preview hasn't been uploaded yet.
+insert into public.photos (id, memory_id, storage_path, thumb_path) values
+  ('40000000-0000-0000-0000-0000000000a2', '30000000-0000-0000-0000-00000000000a',
+   (select f from t) || '/30000000-0000-0000-0000-00000000000a/p3.jpg',
+   (select f from t) || '/30000000-0000-0000-0000-00000000000a/p3-thumb.jpg'),
+  ('40000000-0000-0000-0000-0000000000b2', '30000000-0000-0000-0000-00000000000b',
+   (select f from t) || '/30000000-0000-0000-0000-00000000000b/p4.jpg',
+   (select f from t) || '/30000000-0000-0000-0000-00000000000b/p4-thumb.jpg'),
+  ('40000000-0000-0000-0000-0000000000b3', '30000000-0000-0000-0000-00000000000b',
+   (select f from t) || '/30000000-0000-0000-0000-00000000000b/p5.jpg',
+   (select f from t) || '/30000000-0000-0000-0000-00000000000b/p5-thumb.jpg');
+insert into storage.objects (bucket_id, name) values
+  ('photos', (select f from t) || '/30000000-0000-0000-0000-00000000000a/p3-thumb.jpg'),
+  ('photos', (select f from t) || '/30000000-0000-0000-0000-00000000000b/p4-thumb.jpg');
+create temp view previews with (security_invoker = true) as
+  select name from storage.objects where bucket_id = 'photos' and name like '%-thumb.jpg';
+grant select on previews to authenticated, anon;
+
+select pg_temp.as_anon();
+select is((select count(*)::int from previews), 0, 'anon: sees no previews');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+select is((select count(*)::int from previews), 0, 'stranger: sees no previews');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select is((select count(*)::int from previews), 2, 'owner: can open both previews');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
+select is((select count(*)::int from previews), 2, 'editor: can open both previews');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+select results_eq(
+  $$ select name from previews $$,
+  $$ select (select f from t) || '/30000000-0000-0000-0000-00000000000b/p4-thumb.jpg' $$,
+  'viewer: opens only the preview of the Family memory, never the Private one');
+select throws_ok(
+  $$ insert into storage.objects (bucket_id, name) values
+     ('photos', (select f from t) || '/30000000-0000-0000-0000-00000000000b/p5-thumb.jpg') $$,
+  '42501', null, 'viewer: cannot upload a preview');
+select set_config('storage.allow_delete_query', 'true', true);
+select is(pg_temp.changed($q$ delete from storage.objects where name like '%-thumb.jpg' $q$), 0,
+  'viewer: cannot delete previews');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
+select throws_ok(
+  $$ insert into storage.objects (bucket_id, name) values
+     ('photos', (select f from t) || '/30000000-0000-0000-0000-00000000000b/p5-thumb.jpg') $$,
+  '42501', null, 'editor: cannot upload a preview to the owner''s memory');
+select is(pg_temp.changed($q$ delete from storage.objects where name like '%-thumb.jpg' $q$), 0,
+  'editor: cannot delete the owner''s previews');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select throws_ok(
+  $$ insert into storage.objects (bucket_id, name) values
+     ('photos', (select f from t) || '/30000000-0000-0000-0000-00000000000b/surprise-thumb.jpg') $$,
+  '42501', null, 'owner: cannot upload a file no photo names');
+select lives_ok(
+  $$ insert into storage.objects (bucket_id, name) values
+     ('photos', (select f from t) || '/30000000-0000-0000-0000-00000000000b/p5-thumb.jpg') $$,
+  'owner: can upload the preview of their photo');
+select throws_ok(
+  $$ insert into public.photos (memory_id, storage_path, thumb_path) values
+     ('30000000-0000-0000-0000-00000000000b',
+      (select f from t) || '/30000000-0000-0000-0000-00000000000b/p6.jpg',
+      (select f from t) || '/30000000-0000-0000-0000-00000000000a/p6-thumb.jpg') $$,
+  'P0001', null, 'a preview must sit in its own memory''s folder');
+select throws_ok(
+  $$ insert into public.photos (memory_id, storage_path, thumb_path) values
+     ('30000000-0000-0000-0000-00000000000b',
+      (select f from t) || '/30000000-0000-0000-0000-00000000000b/p7.jpg',
+      (select f from t) || '/30000000-0000-0000-0000-00000000000b/../x-thumb.jpg') $$,
+  'P0001', null, 'a preview path cannot climb out of its folder');
+select throws_ok(
+  $$ update public.photos set thumb_path = (select f from t) || '/30000000-0000-0000-0000-00000000000b/other.jpg'
+     where id = '40000000-0000-0000-0000-0000000000b2' $$,
+  'P0001', null, 'a preview cannot be swapped later');
+select is(pg_temp.changed($q$ delete from storage.objects where name like '%-thumb.jpg' $q$), 3,
+  'owner: can delete previews');
+select set_config('storage.allow_delete_query', 'false', true);
+select pg_temp.as_admin();
+delete from public.photos where id in ('40000000-0000-0000-0000-0000000000a2',
+  '40000000-0000-0000-0000-0000000000b2', '40000000-0000-0000-0000-0000000000b3');
+
+-------------------------------------------------------------------------------
 -- Changing access: only the owner switches people between viewer and editor,
 -- and the new access applies straight away
 -------------------------------------------------------------------------------
