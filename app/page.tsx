@@ -22,8 +22,17 @@ export default function Home() {
 // (never cached). io() tells Next.js that, before anything reads the clock.
 async function HomeContent() {
   await io();
-  const me = await getMyFamily();
+  let me = await getMyFamily();
   if (!me) return <Welcome />;
+
+  // First sign-in after being invited: join the family now. (The database
+  // checks the invitation is for this email, unused and not expired.)
+  // Always look again afterwards: right after signing in, two requests can
+  // arrive together, and only the first one gets to use the invitation.
+  if (!me.familyId) {
+    await me.supabase.rpc("accept_invitation");
+    me = (await getMyFamily()) ?? me;
+  }
 
   if (!me.familyId) {
     return (
@@ -49,7 +58,10 @@ async function HomeContent() {
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 px-5 py-10">
       <header className="flex items-center gap-3">
         <Image src="/icon-192.png" alt="" width={48} height={48} className="rounded-2xl" priority />
-        <h1 className="text-2xl font-semibold tracking-tight">{me.familyName ?? appName}</h1>
+        <h1 className="flex-1 text-2xl font-semibold tracking-tight">{me.familyName ?? appName}</h1>
+        {me.role === "owner" && (
+          <Link href="/family" className="rounded-xl border border-stone-300 bg-white px-4 py-2 text-stone-700">Family</Link>
+        )}
       </header>
 
       {editable && (

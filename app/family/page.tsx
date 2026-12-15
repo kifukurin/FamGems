@@ -1,0 +1,77 @@
+import Link from "next/link";
+import { io } from "next/cache";
+import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import { getMyFamily } from "@/lib/family";
+import { longDate } from "@/lib/memories";
+import { InviteForm, MemberRow, PendingRow } from "./family-forms";
+
+export default function FamilyPage() {
+  return (
+    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 px-5 py-8">
+      <Link href="/" className="text-stone-500 underline">← Back</Link>
+      <h1 className="text-2xl font-semibold tracking-tight">Family</h1>
+      <Suspense fallback={<p className="text-stone-400">…</p>}>
+        <Family />
+      </Suspense>
+    </main>
+  );
+}
+
+async function Family() {
+  await io();
+  const me = await getMyFamily();
+  if (!me?.familyId || me.role !== "owner") redirect("/");
+
+  const [{ data: people }, { data: invites }] = await Promise.all([
+    me.supabase.rpc("family_people"),
+    me.supabase
+      .from("invitations")
+      .select("id, email, role, expires_at")
+      .is("accepted_at", null)
+      .order("created_at", { ascending: false }),
+  ]);
+
+  return (
+    <>
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-medium text-stone-600">Invite someone</h2>
+        <InviteForm />
+      </section>
+
+      {(invites ?? []).length > 0 && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-lg font-medium text-stone-600">Invited</h2>
+          <ul className="flex flex-col gap-3">
+            {(invites ?? []).map((i) => {
+              const expired = isPast(i.expires_at);
+              return (
+                <PendingRow key={i.email} id={i.id} email={i.email} role={i.role}
+                  status={expired ? "Expired" : `Expires ${longDate(i.expires_at.slice(0, 10))}`} />
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-medium text-stone-600">Members</h2>
+        <ul className="flex flex-col gap-3">
+          {(people ?? []).map((p: { user_id: string; email: string; role: string }) => (
+            <MemberRow key={p.user_id} userId={p.user_id} email={p.email} role={p.role}
+              isMe={p.user_id === me.userId} />
+          ))}
+        </ul>
+        <p className="text-sm text-stone-500">
+          Viewers see memories marked Family. Editors also see Private memories and can post.
+          Removing someone ends their access straight away; memories they posted stay.
+        </p>
+      </section>
+    </>
+  );
+}
+
+// Runs per request (after io() above), so reading the clock is fine here.
+function isPast(iso: string) {
+  return Date.parse(iso) <= Date.now();
+}

@@ -32,6 +32,9 @@ export async function getMyFamily(): Promise<MyFamily | null> {
     .select("family_id, role, families(name)")
     .eq("user_id", claims.sub)
     .limit(1)
+    // Next.js reuses identical requests within one page load. Membership can
+    // change mid-load (joining through an invitation), so always ask afresh.
+    .abortSignal(new AbortController().signal)
     .maybeSingle();
 
   const family = membership?.families as { name: string } | { name: string }[] | null | undefined;
