@@ -590,5 +590,104 @@ select is((select count(*)::int from public.heartbeats), 30, 'nightly: exactly 3
 select is((select count(*)::int from public.heartbeats where source = 'nightly-35'), 1,
   'nightly: the newest heartbeat is kept');
 
+-------------------------------------------------------------------------------
+-- Daily reminders: each person sees and sets only their own; only owners and
+-- editors; only the hourly sender (admin key) can read who is due.
+-------------------------------------------------------------------------------
+create temp table rh as select extract(hour from now() at time zone 'UTC')::smallint as h;
+grant select on rh to authenticated, anon, service_role;
+
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
+select throws_ok(
+  $$ insert into public.reminder_settings (user_id, family_id, hour) values
+     ('00000000-0000-0000-0000-00000000000e', (select g from t), 9) $$,
+  '42501', null, 'reminders: an editor cannot set one up in another family');
+select throws_ok(
+  $$ insert into public.reminder_settings (user_id, family_id, hour) values
+     ('00000000-0000-0000-0000-00000000000b', (select f from t), 9) $$,
+  '42501', null, 'reminders: an editor cannot set one up for someone else');
+select lives_ok(
+  $$ insert into public.reminder_settings (user_id, family_id, hour, skip_if_posted) values
+     ('00000000-0000-0000-0000-00000000000e', (select f from t), (select h from rh), true) $$,
+  'reminders: an editor can set up their own');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select lives_ok(
+  $$ insert into public.reminder_settings (user_id, family_id, hour, skip_if_posted) values
+     ('00000000-0000-0000-0000-00000000000a', (select f from t), (select h from rh), false) $$,
+  'reminders: the owner can set up their own');
+select is((select count(*)::int from public.reminder_settings), 1, 'reminders: the owner sees only their own');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+select throws_ok(
+  $$ insert into public.reminder_settings (user_id, family_id, hour) values
+     ('00000000-0000-0000-0000-00000000000b', (select f from t), 9) $$,
+  '42501', null, 'reminders: a viewer cannot turn them on (they cannot post)');
+select is((select count(*)::int from public.reminder_settings), 0, 'reminders: a viewer sees nobody''s');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+select throws_ok(
+  $$ insert into public.reminder_settings (user_id, family_id, hour) values
+     ('00000000-0000-0000-0000-00000000000d', (select f from t), 9) $$,
+  '42501', null, 'reminders: a stranger cannot set one up in our family');
+select is((select count(*)::int from public.reminder_settings), 0, 'reminders: a stranger sees nobody''s');
+select pg_temp.as_anon();
+select throws_ok($$ select count(*) from public.reminder_settings $$, '42501', null,
+  'reminders: signed-out visitors see nothing');
+
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
+select is((select count(*)::int from public.reminder_settings), 1, 'reminders: the editor sees only their own');
+select is(
+  pg_temp.changed($q$ update public.reminder_settings set enabled = false
+                    where user_id = '00000000-0000-0000-0000-00000000000a' $q$),
+  0, 'reminders: an editor cannot change the owner''s');
+select is(
+  pg_temp.changed($q$ delete from public.reminder_settings
+                    where user_id = '00000000-0000-0000-0000-00000000000a' $q$),
+  0, 'reminders: an editor cannot remove the owner''s');
+select throws_ok(
+  $$ update public.reminder_settings set last_sent_on = '2999-01-01'
+     where user_id = '00000000-0000-0000-0000-00000000000e' $$,
+  '42501', null, 'reminders: nobody can fake "already sent"');
+select throws_ok(
+  $$ update public.reminder_settings set user_id = '00000000-0000-0000-0000-00000000000a'
+     where user_id = '00000000-0000-0000-0000-00000000000e' $$,
+  '42501', null, 'reminders: nobody can move their setting to someone else');
+select is(
+  pg_temp.changed($q$ update public.reminder_settings set hour = (select h from rh)
+                    where user_id = '00000000-0000-0000-0000-00000000000e' $q$),
+  1, 'reminders: an editor can change their own');
+select throws_ok($$ select * from public.claim_due_reminders('UTC') $$, '42501', null,
+  'reminders: a signed-in person cannot read who is due');
+select pg_temp.as_anon();
+select throws_ok($$ select * from public.claim_due_reminders('UTC') $$, '42501', null,
+  'reminders: signed-out visitors cannot read who is due');
+select pg_temp.as_admin();
+
+-- A viewer's old setting (e.g. from when they were an editor) is ignored.
+insert into public.reminder_settings (user_id, family_id, hour)
+values ('00000000-0000-0000-0000-00000000000b', (select f from t), (select h from rh));
+
+set local role service_role;
+select is((select array_agg(email order by email) from public.claim_due_reminders('UTC')),
+  array['owner@example.test'],
+  'reminders: due now = the owner only (the editor already posted today; the viewer can''t post)');
+select is((select count(*)::int from public.claim_due_reminders('UTC')), 0,
+  'reminders: a second run the same day sends nothing');
+reset role;
+select pg_temp.as_admin();
+update public.reminder_settings set last_sent_on = null, skip_if_posted = false;
+update public.reminder_settings set hour = ((select h from rh) + 1) % 24
+  where user_id = '00000000-0000-0000-0000-00000000000a';
+set local role service_role;
+select is((select array_agg(email order by email) from public.claim_due_reminders('UTC')),
+  array['editor@example.test'],
+  'reminders: only people whose hour it is (and "skip if posted" switched off works)');
+reset role;
+select pg_temp.as_admin();
+update public.reminder_settings set last_sent_on = null, enabled = false;
+set local role service_role;
+select is((select count(*)::int from public.claim_due_reminders('UTC')), 0,
+  'reminders: switched-off reminders are never sent');
+reset role;
+select pg_temp.as_admin();
+
 select * from finish();
 rollback;

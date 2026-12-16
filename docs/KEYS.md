@@ -18,6 +18,7 @@ Used only on Vercel's server, never sent to phones.
 | `SUPABASE_SECRET_KEY` | Production: the **family** project's key. Preview + Development: the **test** project's key. | Family page: creates an invited person's account (Supabase sends nothing), deletes accounts no family uses any more | Supabase → Project Settings → API Keys → create a new secret key, update it in Vercel, redeploy, then delete the old key |
 | `RESEND_API_KEY` | Production, Preview | Sends invitation emails from our domain | Resend → API Keys → create a key with "Sending access" for our domain only; update Vercel; delete the old key |
 | `EMAIL_FROM` | Production, Preview | The sender, e.g. `AppName <hello@our-domain>` (not secret, but personal) | Edit it |
+| `CRON_SECRET` | Production | The password Vercel's hourly schedule sends to `/api/reminders`, so nobody else can trigger reminder emails. A random string of 32+ characters. | Generate a new random string, update it in Vercel, redeploy |
 
 ## GitHub environments (Settings → Environments)
 Each environment has its own copy of these names. `test` holds the test
