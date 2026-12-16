@@ -280,8 +280,16 @@ Vercel/GitHub secrets or the database. Jobs log counts, never contents.
 4. **No offline mode in version 1.** It's better added together with phone notifications.
 5. **A public repository is a sound choice, but it needs ongoing care.** The personal-info check and secret masking catch most mistakes, but not everything. For example, a commit message mentioning a child's name stays visible in the history forever, even after it's fixed. If that ever worries you, switching to private + GitHub Pro ($4/month) later is easy. On Pro, the Approve button becomes "only you can start the release job".
 
+## After version 1
+
+### Daily reminders (built)
+- Owners and editors (the people who can post) can turn on one reminder email a day, on the new **Reminders** page. They choose the hour (in the family's time zone, Singapore) and whether to skip days they've already posted. Off unless switched on.
+- Each person sees and changes only their own setting; nobody else, not even the owner, can see it. Viewers can't turn reminders on. Enforced by the database, with privacy tests.
+- Vercel's free **Schedules** calls the app once an hour (within about 15 minutes of the hour). The call must carry a secret password (`CRON_SECRET`), so nobody else can trigger emails. A reminder is marked sent before the email goes out, so a repeated call never sends twice.
+- The email has no sign-in link, only the app's address. Each reminder counts toward Resend's 100 emails a day.
+
 ## Later (not in version 1)
-Daily reminders · a map of memories, and browsing by place · group sharing · comments · reactions · search · monthly recaps · export/download everything · age slider and "then vs. now" · "On this day" · voice notes · short videos (with a length cap) · time capsules · offline mode and phone notifications.
+A map of memories, and browsing by place · group sharing · comments · reactions · search · monthly recaps · export/download everything · age slider and "then vs. now" · "On this day" · voice notes · short videos (with a length cap) · time capsules · offline mode and phone notifications.
 
 **For future consideration: opening the app to other families.** Today it is built for one family. Letting others sign up would need, at least:
 - Rethinking the invite-only rules: today "no code may create a family except the one-time setup script" and public sign-up is off (see CLAUDE.md). A sign-up flow that creates a family per new owner, with its own privacy tests (one family must never see another's: the database already checks this on every table).

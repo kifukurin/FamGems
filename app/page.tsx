@@ -65,6 +65,9 @@ async function HomeContent({ searchParams }: { searchParams: PageProps<"/">["sea
         </div>
         <nav className="flex gap-2">
           <Link href="/children" className="rounded-xl border border-stone-300 bg-white px-4 py-2 text-stone-700">Children</Link>
+          {editable && (
+            <Link href="/reminders" className="rounded-xl border border-stone-300 bg-white px-4 py-2 text-stone-700">Reminders</Link>
+          )}
           {me.role === "owner" && (
             <Link href="/family" className="rounded-xl border border-stone-300 bg-white px-4 py-2 text-stone-700">Family</Link>
           )}
