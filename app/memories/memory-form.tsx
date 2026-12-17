@@ -9,7 +9,7 @@ import { discardPhotos, saveMemory } from "./actions";
 
 const input =
   "w-full rounded-xl border border-stone-300 bg-white px-4 py-3 text-lg outline-none focus:border-stone-500";
-const button = "rounded-xl bg-stone-800 px-5 py-3 text-lg font-medium text-white disabled:opacity-50";
+const button = "rounded-xl bg-brand px-5 py-3 text-lg font-medium text-white disabled:opacity-50";
 
 type Kid = { id: string; name: string };
 type Existing = { id: string; url: string };
@@ -222,7 +222,7 @@ function Form({ kids, today, memory }: MemoryFormProps) {
             {kids.map((k) => {
               const on = childIds.includes(k.id);
               return (
-                <label key={k.id} className={`cursor-pointer rounded-full border px-4 py-2 text-lg ${on ? "border-stone-800 bg-stone-800 text-white" : "border-stone-300 bg-white text-stone-700"}`}>
+                <label key={k.id} className={`cursor-pointer rounded-full border px-4 py-2 text-lg ${on ? "border-brand bg-brand text-white" : "border-stone-300 bg-white text-stone-700"}`}>
                   <input type="checkbox" className="sr-only" checked={on}
                     onChange={() => setChildIds((c) => (on ? c.filter((x) => x !== k.id) : [...c, k.id]))} />
                   {k.name}
@@ -269,8 +269,8 @@ function Thumb({ src, onRemove }: { src: string; onRemove: () => void }) {
 
 function Choice(props: { name: string; checked: boolean; onChange: () => void; title: string; detail: string }) {
   return (
-    <label className={`flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 ${props.checked ? "border-stone-800 bg-white" : "border-stone-300 bg-white/60"}`}>
-      <input type="radio" name={props.name} checked={props.checked} onChange={props.onChange} className="h-5 w-5 accent-stone-800" />
+    <label className={`flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 ${props.checked ? "border-brand bg-white" : "border-stone-300 bg-white/60"}`}>
+      <input type="radio" name={props.name} checked={props.checked} onChange={props.onChange} className="h-5 w-5 accent-brand" />
       <span className="flex flex-col">
         <span className="text-lg">{props.title}</span>
         <span className="text-sm text-stone-500">{props.detail}</span>

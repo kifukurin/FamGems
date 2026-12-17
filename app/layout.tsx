@@ -20,7 +20,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className="h-full antialiased">
-      <body className="min-h-full flex flex-col bg-[#f6efe6] text-stone-800 font-sans">
+      <body className="min-h-full flex flex-col text-ink font-sans">
         {children}
       </body>
     </html>

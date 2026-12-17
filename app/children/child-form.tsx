@@ -5,7 +5,7 @@ import { addChild, removeChild, updateChild, type FormState } from "./actions";
 const input =
   "w-full rounded-xl border border-stone-300 bg-white px-4 py-3 text-lg outline-none focus:border-stone-500";
 const button =
-  "rounded-xl bg-stone-800 px-5 py-3 text-lg font-medium text-white disabled:opacity-50";
+  "rounded-xl bg-brand px-5 py-3 text-lg font-medium text-white disabled:opacity-50";
 
 type Child = { id: string; name: string; birthdate: string };
 

@@ -2,13 +2,14 @@ import Link from "next/link";
 import { io } from "next/cache";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { NavBar } from "../nav-bar";
 import { canWrite, FAMILY_TIME_ZONE, getMyFamily } from "@/lib/family";
 import { ReminderForm } from "./reminder-form";
 
 export default function RemindersPage() {
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 px-5 py-8">
-      <Link href="/" className="text-stone-500 underline">← Back</Link>
+    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 px-5 pt-8">
+      <Link href="/more" className="text-stone-500 underline">← More</Link>
       <h1 className="text-2xl font-semibold tracking-tight">Reminders</h1>
       <Suspense fallback={<p className="text-stone-400">…</p>}>
         <Reminders />
@@ -32,6 +33,7 @@ async function Reminders() {
       </p>
       <ReminderForm enabled={data?.enabled ?? false} hour={data?.hour ?? 20}
         skip={data?.skip_if_posted ?? true} email={me.email} />
+      <NavBar canPost />
     </>
   );
 }

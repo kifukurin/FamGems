@@ -2,14 +2,15 @@ import Link from "next/link";
 import { io } from "next/cache";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { NavBar } from "../nav-bar";
 import { getMyFamily } from "@/lib/family";
 import { longDate } from "@/lib/memories";
 import { InviteForm, MemberRow, PendingRow } from "./family-forms";
 
 export default function FamilyPage() {
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 px-5 py-8">
-      <Link href="/" className="text-stone-500 underline">← Back</Link>
+    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 px-5 pt-8">
+      <Link href="/more" className="text-stone-500 underline">← More</Link>
       <h1 className="text-2xl font-semibold tracking-tight">Family</h1>
       <Suspense fallback={<p className="text-stone-400">…</p>}>
         <Family />
@@ -70,6 +71,7 @@ async function Family() {
           Removing someone ends their access straight away; memories they posted stay.
         </p>
       </section>
+      <NavBar canPost />
     </>
   );
 }
