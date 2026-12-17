@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<!-- The background print (tiny ponies, baby dinosaurs and paw prints).
+     Used as a stencil: the colour comes from the theme (app/globals.css),
+     and the eyes are cut out so the background shows through. -->
+<defs>
+  <mask id="eyes">
+    <rect width="128" height="128" fill="white"/>
+    <circle cx="32.25" cy="17.75" r="1"/>
+    <circle cx="76.25" cy="79.5" r="1.25"/>
+  </mask>
+</defs>
+<g mask="url(#eyes)">
+  <!-- pony -->
+  <g transform="translate(8 10) rotate(0 12 12) scale(1.25)">
+    <path d="M4 11.6Q.6 12 1.4 18 2.8 14.4 4.8 13.6z"/>
+    <ellipse cx="10" cy="13" rx="6.6" ry="4.2"/>
+    <path d="M12 12.6 15 4.6 19.2 5.4 17.6 13.6z"/>
+    <ellipse cx="19.2" cy="7" rx="3.4" ry="2.4" transform="rotate(28 19.2 7)"/>
+    <path d="M15.6 4.6l.9-2.8 1.5 2.6z"/>
+    <rect x="4.6" y="15" width="2.2" height="5.4" rx="1.1"/>
+    <rect x="7.4" y="15" width="2.2" height="5.4" rx="1.1"/>
+    <rect x="11.4" y="15" width="2.2" height="5.4" rx="1.1"/>
+    <rect x="14.2" y="15" width="2.2" height="5.4" rx="1.1"/>
+  </g>
+  <!-- paw print -->
+  <g transform="translate(82 14) rotate(18 12 12) scale(0.75)">
+    <ellipse cx="12" cy="16" rx="5" ry="4.2"/>
+    <ellipse cx="6.2" cy="10.2" rx="2" ry="2.4" transform="rotate(-25 6.2 10.2)"/>
+    <ellipse cx="10" cy="6.8" rx="2.1" ry="2.6" transform="rotate(-8 10 6.8)"/>
+    <ellipse cx="14.2" cy="6.8" rx="2.1" ry="2.6" transform="rotate(8 14.2 6.8)"/>
+    <ellipse cx="18" cy="10.2" rx="2" ry="2.4" transform="rotate(25 18 10.2)"/>
+  </g>
+  <!-- baby dinosaur -->
+  <g transform="translate(70 70) rotate(0 12 12) scale(1.25) translate(24 0) scale(-1 1)">
+    <path d="M4.6 11l1.4-3 1.6 2.4zM8.2 9.4l1.5-3 1.5 3zM11.8 9.4l1.5-3 1.4 2.8z"/>
+    <ellipse cx="10" cy="14" rx="7" ry="5.2"/>
+    <path d="M4 12.5Q0 12 .8 7.5 2.4 11.4 6 11.6z"/>
+    <circle cx="17.6" cy="8.6" r="4.2"/>
+    <ellipse cx="15.2" cy="11.8" rx="3" ry="3.2"/>
+    <rect x="5.6" y="16.4" width="3.4" height="5" rx="1.7"/>
+    <rect x="11.6" y="16.4" width="3.4" height="5" rx="1.7"/>
+  </g>
+  <!-- paw print -->
+  <g transform="translate(18 84) rotate(-16 12 12) scale(0.7)">
+    <ellipse cx="12" cy="16" rx="5" ry="4.2"/>
+    <ellipse cx="6.2" cy="10.2" rx="2" ry="2.4" transform="rotate(-25 6.2 10.2)"/>
+    <ellipse cx="10" cy="6.8" rx="2.1" ry="2.6" transform="rotate(-8 10 6.8)"/>
+    <ellipse cx="14.2" cy="6.8" rx="2.1" ry="2.6" transform="rotate(8 14.2 6.8)"/>
+    <ellipse cx="18" cy="10.2" rx="2" ry="2.4" transform="rotate(25 18 10.2)"/>
+  </g>
+  <circle cx="58" cy="52" r="2"/>
+  <circle cx="112" cy="58" r="1.6"/>
+  <circle cx="54" cy="116" r="1.6"/>
+</g>
+</svg>

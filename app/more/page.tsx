@@ -29,6 +29,7 @@ async function More() {
     { href: "/children", emoji: "🧒", label: "Children", note: "Names and birthdays, for ages" },
     ...(editable ? [{ href: "/reminders", emoji: "⏰", label: "Reminders", note: "A daily nudge to post" }] : []),
     ...(me.role === "owner" ? [{ href: "/family", emoji: "👪", label: "Family", note: "Invite, name and remove people" }] : []),
+    { href: "/background", emoji: "🎨", label: "Background", note: "Choose your colours" },
   ];
   return (
     <>
