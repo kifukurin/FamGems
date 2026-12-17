@@ -689,5 +689,108 @@ select is((select count(*)::int from public.claim_due_reminders('UTC')), 0,
 reset role;
 select pg_temp.as_admin();
 
+-------------------------------------------------------------------------------
+-- Reactions: only on memories you can see, only as yourself
+-------------------------------------------------------------------------------
+-- Memories: a = private by owner, b = family by owner, c = family by editor,
+-- d = another family's. The stranger (d...0d) joins as a viewer for a moment.
+insert into public.family_members (family_id, user_id, role)
+values ((select f from t), '00000000-0000-0000-0000-00000000000d', 'viewer');
+
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select is(
+  pg_temp.changed($q$ insert into public.memory_reactions (memory_id, emoji)
+                    values ('30000000-0000-0000-0000-00000000000a', '❤️') $q$),
+  1, 'reactions: the owner can react to a private memory');
+select is(
+  pg_temp.changed($q$ insert into public.memory_reactions (memory_id, emoji)
+                    values ('30000000-0000-0000-0000-00000000000b', '😂') $q$),
+  1, 'reactions: the owner can react to a family memory');
+select throws_ok(
+  $$ insert into public.memory_reactions (memory_id, user_id, emoji)
+     values ('30000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-00000000000b', '👏') $$,
+  '42501', null, 'reactions: nobody can react on someone else''s behalf');
+select throws_ok(
+  $$ insert into public.memory_reactions (memory_id, emoji)
+     values ('30000000-0000-0000-0000-00000000000b', '💩') $$,
+  '23514', null, 'reactions: only the five reactions are allowed');
+select throws_ok(
+  $$ insert into public.memory_reactions (memory_id, emoji)
+     values ('30000000-0000-0000-0000-00000000000b', '😂') $$,
+  '23505', null, 'reactions: the same reaction twice is refused');
+select throws_ok(
+  $$ insert into public.memory_reactions (memory_id, emoji)
+     values ('30000000-0000-0000-0000-00000000000d', '❤️') $$,
+  '42501', null, 'reactions: cannot react to another family''s memory');
+
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+select is(
+  pg_temp.changed($q$ insert into public.memory_reactions (memory_id, emoji)
+                    values ('30000000-0000-0000-0000-00000000000b', '❤️') $q$),
+  1, 'reactions: a viewer can react to a family memory');
+select throws_ok(
+  $$ insert into public.memory_reactions (memory_id, emoji)
+     values ('30000000-0000-0000-0000-00000000000a', '❤️') $$,
+  '42501', null, 'reactions: a viewer cannot react to a private memory');
+select is((select count(*)::int from public.memory_reactions), 2,
+  'reactions: a viewer sees reactions on family memories only (not the private one''s)');
+select is(
+  pg_temp.changed($q$ delete from public.memory_reactions
+                    where user_id = '00000000-0000-0000-0000-00000000000a' $q$),
+  0, 'reactions: cannot take back someone else''s reaction');
+select throws_ok(
+  $$ update public.memory_reactions set emoji = '👏'
+     where user_id = '00000000-0000-0000-0000-00000000000b' $$,
+  '42501', null, 'reactions: cannot be edited');
+
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
+select is((select count(*)::int from public.memory_reactions), 3,
+  'reactions: an editor sees all reactions in the family');
+
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000f0');
+select is((select count(*)::int from public.memory_reactions), 0,
+  'reactions: another family sees none of ours');
+select pg_temp.as_anon();
+select throws_ok($$ select count(*) from public.memory_reactions $$, '42501', null,
+  'reactions: signed-out visitors see nothing');
+select throws_ok(
+  $$ insert into public.memory_reactions (memory_id, emoji)
+     values ('30000000-0000-0000-0000-00000000000b', '❤️') $$,
+  '42501', null, 'reactions: signed-out visitors cannot react');
+
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+select is(
+  pg_temp.changed($q$ insert into public.memory_reactions (memory_id, emoji)
+                    values ('30000000-0000-0000-0000-00000000000c', '🥹') $q$),
+  1, 'reactions: a new member can react');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select is(
+  pg_temp.changed($q$ delete from public.family_members
+                    where user_id = '00000000-0000-0000-0000-00000000000d' $q$),
+  1, 'reactions: the owner removes that member');
+select pg_temp.as_admin();
+select is((select count(*)::int from public.memory_reactions
+           where user_id = '00000000-0000-0000-0000-00000000000d'), 0,
+  'reactions: a removed member''s reactions are gone');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+select throws_ok(
+  $$ insert into public.memory_reactions (memory_id, emoji)
+     values ('30000000-0000-0000-0000-00000000000c', '❤️') $$,
+  '42501', null, 'reactions: a removed member cannot react');
+
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+select is(
+  pg_temp.changed($q$ delete from public.memory_reactions
+                    where memory_id = '30000000-0000-0000-0000-00000000000b' and emoji = '❤️' $q$),
+  1, 'reactions: you can take back your own reaction');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select is(
+  pg_temp.changed($q$ delete from public.memories where id = '30000000-0000-0000-0000-00000000000b' $q$),
+  1, 'reactions: deleting a memory...');
+select pg_temp.as_admin();
+select is((select count(*)::int from public.memory_reactions
+           where memory_id = '30000000-0000-0000-0000-00000000000b'), 0,
+  '...deletes its reactions too');
+
 select * from finish();
 rollback;

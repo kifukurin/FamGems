@@ -83,6 +83,11 @@ function Card({ m }: { m: TimelineItem }) {
             <span key={a.name} className="text-sm text-stone-500">{a.name}: {a.age}</span>
           ))}
           {m.note && <span className="line-clamp-2 text-stone-600">{m.note}</span>}
+          {m.reactions.length > 0 && (
+            <span className="text-sm text-stone-500" aria-label="Reactions">
+              {m.reactions.map((r) => `${r.emoji} ${r.count}`).join("  ")}
+            </span>
+          )}
         </span>
       </Link>
     </li>

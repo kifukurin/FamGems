@@ -288,8 +288,17 @@ Vercel/GitHub secrets or the database. Jobs log counts, never contents.
 - Vercel's free **Schedules** calls the app once an hour (within about 15 minutes of the hour). The call must carry a secret password (`CRON_SECRET`), so nobody else can trigger emails. A reminder is marked sent before the email goes out, so a repeated call never sends twice.
 - The email has no sign-in link, only the app's address. Each reminder counts toward Resend's 100 emails a day.
 
+### "On this day" (built)
+- At the top of the home screen: memories from today's date in earlier years ("1 year ago", "3 years ago"), with the children's ages then. Memories from 29 February appear on 28 February in other years.
+- Follows the usual rules: viewers only ever see Family memories there. Hidden while the timeline is filtered to one child.
+
+### Reactions (built)
+- Everyone in the family, viewers included, can tap ❤️ 😍 😂 🥹 👏 on any memory they can see (on the memory's page); the timeline shows the counts.
+- Rules (enforced by the database, with privacy tests): only on memories you can see; only as yourself; you can take back only your own; reactions can't be edited; a removed member's reactions go with them; deleting a memory deletes its reactions.
+- Shows counts and your own, not names: the app doesn't keep people's names yet (only email addresses, which only the owner sees). "Who reacted" could come with a "your name" setting later.
+
 ## Later (not in version 1)
-A map of memories, and browsing by place · group sharing · comments · reactions · search · monthly recaps · export/download everything · age slider and "then vs. now" · "On this day" · voice notes · short videos (with a length cap) · time capsules · offline mode and phone notifications.
+A map of memories, and browsing by place · group sharing · comments · search · monthly recaps · export/download everything · age slider and "then vs. now" · voice notes · short videos (with a length cap) · time capsules · offline mode and phone notifications.
 
 **For future consideration: opening the app to other families.** Today it is built for one family. Letting others sign up would need, at least:
 - Rethinking the invite-only rules: today "no code may create a family except the one-time setup script" and public sign-up is off (see CLAUDE.md). A sign-up flow that creates a family per new owner, with its own privacy tests (one family must never see another's: the database already checks this on every table).
