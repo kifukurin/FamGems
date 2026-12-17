@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { appName } from "@/lib/app-name";
+import { themeScript } from "@/lib/themes";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -11,7 +12,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f6efe6",
+  themeColor: "#fff4ec",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -19,8 +20,13 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className="h-full antialiased">
-      <body className="min-h-full flex flex-col bg-[#f6efe6] text-stone-800 font-sans">
+    // The script sets the chosen background colour on <html> before React
+    // starts, hence suppressHydrationWarning (for that attribute only).
+    <html lang="en" className="h-full antialiased" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
+      <body className="min-h-full flex flex-col text-ink font-sans">
         {children}
       </body>
     </html>

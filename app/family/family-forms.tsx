@@ -6,7 +6,7 @@ import { MAX_NAME } from "@/lib/names";
 
 const input =
   "w-full rounded-xl border border-stone-300 bg-white px-4 py-3 text-lg outline-none focus:border-stone-500";
-const button = "rounded-xl bg-stone-800 px-5 py-3 text-lg font-medium text-white disabled:opacity-50";
+const button = "rounded-xl bg-brand px-5 py-3 text-lg font-medium text-white disabled:opacity-50";
 const roleName: Record<string, string> = { owner: "Owner", editor: "Editor", viewer: "Viewer" };
 
 export function InviteForm() {
@@ -26,11 +26,11 @@ export function InviteForm() {
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 text-stone-600">They can…</legend>
         <label className="flex items-center gap-3">
-          <input type="radio" name="role" value="viewer" defaultChecked className="h-5 w-5 accent-stone-800" />
+          <input type="radio" name="role" value="viewer" defaultChecked className="h-5 w-5 accent-brand" />
           <span><span className="text-lg">Viewer</span> <span className="text-sm text-stone-500">see Family memories</span></span>
         </label>
         <label className="flex items-center gap-3">
-          <input type="radio" name="role" value="editor" className="h-5 w-5 accent-stone-800" />
+          <input type="radio" name="role" value="editor" className="h-5 w-5 accent-brand" />
           <span><span className="text-lg">Editor</span> <span className="text-sm text-stone-500">also see Private ones, and post</span></span>
         </label>
       </fieldset>

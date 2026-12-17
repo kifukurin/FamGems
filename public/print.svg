@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+<!-- The background print: hearts, stars and dots. Used as a stencil:
+     the colour comes from the theme (app/globals.css). -->
+<!-- heart -->
+<path transform="translate(10 10) scale(.6) rotate(-12 12 12)" d="M12 21s-7-4.5-9.5-9A5 5 0 0 1 12 6a5 5 0 0 1 9.5 6c-2.5 4.5-9.5 9-9.5 9z"/>
+<!-- star -->
+<path transform="translate(58 54) scale(.55) rotate(10 12 12)" d="M12 2l2.9 6.9 7.1.6-5.4 4.7 1.7 7-6.3-3.9-6.3 3.9 1.7-7L2 9.5l7.1-.6z"/>
+<!-- dots -->
+<circle cx="70" cy="20" r="2.5"/>
+<circle cx="24" cy="70" r="2.5"/>
+<circle cx="88" cy="84" r="1.8"/>
+<circle cx="44" cy="40" r="1.8"/>
+</svg>

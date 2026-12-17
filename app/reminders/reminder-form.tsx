@@ -18,7 +18,7 @@ export function ReminderForm({ enabled, hour, skip, email }: { enabled: boolean;
           : "Off: you don't get reminders. Tick the box below and tap Save to start."}
       </p>
       <label className="flex items-center gap-3 text-lg">
-        <input type="checkbox" name="enabled" defaultChecked={enabled} className="h-6 w-6 accent-stone-800" />
+        <input type="checkbox" name="enabled" defaultChecked={enabled} className="h-6 w-6 accent-brand" />
         Email me a daily reminder to post
       </label>
       <label className="flex flex-col gap-1 text-stone-600">
@@ -29,13 +29,13 @@ export function ReminderForm({ enabled, hour, skip, email }: { enabled: boolean;
         </select>
       </label>
       <label className="flex items-center gap-3">
-        <input type="checkbox" name="skip" defaultChecked={skip} className="h-6 w-6 accent-stone-800" />
+        <input type="checkbox" name="skip" defaultChecked={skip} className="h-6 w-6 accent-brand" />
         Skip it on days I&apos;ve already posted
       </label>
       {state.error && <p role="alert" className="text-red-700">{state.error}</p>}
       {state.message && <p role="status" className="text-green-800">{state.message}</p>}
       <button type="submit" disabled={pending}
-        className="rounded-xl bg-stone-800 px-5 py-3 text-lg font-medium text-white disabled:opacity-50">
+        className="rounded-xl bg-brand px-5 py-3 text-lg font-medium text-white disabled:opacity-50">
         {pending ? "Saving…" : "Save"}
       </button>
       <p className="text-sm text-stone-500">

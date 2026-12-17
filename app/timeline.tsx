@@ -44,7 +44,7 @@ export function Timeline({ first, childId, pageSize }: { first: TimelineItem[]; 
     <div className="flex flex-col gap-6">
       {groupByMonth(items).map((g) => (
         <section key={g.month} className="flex flex-col gap-3">
-          <h3 className="sticky top-0 z-10 -mx-5 bg-[#f6efe6]/95 px-5 py-2 text-lg font-semibold text-stone-700 backdrop-blur">
+          <h3 className="sticky top-2 z-10 w-fit rounded-full bg-white/95 px-4 py-1.5 font-semibold text-deep shadow-sm ring-1 ring-soft backdrop-blur">
             {g.label}
           </h3>
           <ul className="flex flex-col gap-3">

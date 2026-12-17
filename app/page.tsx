@@ -9,6 +9,7 @@ import { listMemories, listOnThisDay, longDate, PAGE_SIZE, toTimeline } from "@/
 import { yearsAgo } from "@/lib/on-this-day";
 import { isUuid } from "@/lib/memory-input";
 import { signOut } from "./actions";
+import { NavBar } from "./nav-bar";
 import { Timeline } from "./timeline";
 
 export default function Home({ searchParams }: PageProps<"/">) {
@@ -61,32 +62,15 @@ async function HomeContent({ searchParams }: { searchParams: PageProps<"/">["sea
   const pill = "rounded-full border px-4 py-2";
 
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 px-5 py-10">
-      <header className="flex flex-col gap-3">
-        <div className="flex items-center gap-3">
-          <Image src="/icon-192.png" alt="" width={48} height={48} className="rounded-2xl" priority />
-          <h1 className="flex-1 text-2xl font-semibold tracking-tight">{me.familyName ?? appName}</h1>
-        </div>
-        <nav className="flex gap-2">
-          <Link href="/children" className="rounded-xl border border-stone-300 bg-white px-4 py-2 text-stone-700">Children</Link>
-          {editable && (
-            <Link href="/reminders" className="rounded-xl border border-stone-300 bg-white px-4 py-2 text-stone-700">Reminders</Link>
-          )}
-          {me.role === "owner" && (
-            <Link href="/family" className="rounded-xl border border-stone-300 bg-white px-4 py-2 text-stone-700">Family</Link>
-          )}
-        </nav>
+    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 px-5 pt-10">
+      <header className="flex items-center gap-3">
+        <Image src="/icon-192.png" alt="" width={48} height={48} className="rounded-2xl shadow-sm" priority />
+        <h1 className="flex-1 text-2xl font-semibold tracking-tight">{me.familyName ?? appName}</h1>
       </header>
 
-      {editable && (
-        <Link href="/memories/new" className="rounded-xl bg-stone-800 px-6 py-4 text-center text-lg font-medium text-white">
-          Post a memory
-        </Link>
-      )}
-
       {thisDay.length > 0 && (
-        <section aria-labelledby="on-this-day" className="flex flex-col gap-3 rounded-2xl bg-amber-50 p-4">
-          <h2 id="on-this-day" className="text-lg font-medium text-amber-900">On this day</h2>
+        <section aria-labelledby="on-this-day" className="flex flex-col gap-3 rounded-2xl bg-soft p-4">
+          <h2 id="on-this-day" className="text-lg font-semibold text-deep">On this day</h2>
           <ul className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1">
             {thisDay.map((m) => (
               <li key={m.id} className={`snap-start ${thisDay.length === 1 ? "w-full" : "w-56 shrink-0"}`}>
@@ -112,16 +96,16 @@ async function HomeContent({ searchParams }: { searchParams: PageProps<"/">["sea
       )}
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-medium text-stone-600">Timeline</h2>
+        <h2 className="sr-only">Timeline</h2>
         {children.length > 0 ? (
           <nav aria-label="Show memories of" className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1">
             <Link href="/" replace scroll={false}
-              className={`${pill} shrink-0 ${child ? "border-stone-300 bg-white text-stone-700" : "border-stone-800 bg-stone-800 text-white"}`}>
+              className={`${pill} shrink-0 ${child ? "border-stone-300 bg-white text-stone-700" : "border-brand bg-brand text-white"}`}>
               Everyone
             </Link>
             {children.map((c) => (
               <Link key={c.id} href={`/?child=${c.id}`} replace scroll={false}
-                className={`${pill} shrink-0 ${child?.id === c.id ? "border-stone-800 bg-stone-800 text-white" : "border-stone-300 bg-white text-stone-700"}`}>
+                className={`${pill} shrink-0 ${child?.id === c.id ? "border-brand bg-brand text-white" : "border-stone-300 bg-white text-stone-700"}`}>
                 {c.name}
               </Link>
             ))}
@@ -139,10 +123,7 @@ async function HomeContent({ searchParams }: { searchParams: PageProps<"/">["sea
         )}
       </section>
 
-      <footer className="mt-auto flex flex-col items-center gap-2 pt-8 text-sm text-stone-500">
-        <p>Signed in as {me.email}</p>
-        <SignOut />
-      </footer>
+      <NavBar canPost={editable} />
     </main>
   );
 }
@@ -155,7 +136,7 @@ function Welcome() {
       <p className="max-w-xs text-lg leading-7 text-stone-600">
         A private home for our family&apos;s photos and memories.
       </p>
-      <Link href="/login" className="rounded-xl bg-stone-800 px-6 py-3 text-lg font-medium text-white">
+      <Link href="/login" className="rounded-xl bg-brand px-6 py-3 text-lg font-medium text-white">
         Sign in
       </Link>
     </main>

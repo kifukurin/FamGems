@@ -26,7 +26,7 @@ export function Reactions({ memoryId, counts }: { memoryId: string; counts: Reac
           <button key={r.emoji} type="button" onClick={() => onTap(r.emoji, r.mine)} aria-pressed={r.mine}
             aria-label={`${REACTION_NAMES[r.emoji]}${r.count ? `, ${r.count}` : ""}`}
             className={`flex h-11 min-w-14 items-center justify-center gap-1 rounded-full border px-3 text-xl ${
-              r.mine ? "border-stone-800 bg-stone-100" : "border-stone-300 bg-white"}`}>
+              r.mine ? "border-brand bg-stone-100" : "border-stone-300 bg-white"}`}>
             <span>{r.emoji}</span>
             {r.count > 0 && <span className="text-base text-stone-600">{r.count}</span>}
           </button>

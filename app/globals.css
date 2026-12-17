@@ -1,5 +1,73 @@
 @import "tailwindcss";
 
+/* Colours and shapes for the whole app. Pages use the names (bg-brand,
+   bg-paper, ...), never raw colours. Each person picks a colour on the
+   Background page; it's remembered on their device (lib/themes.ts). */
 @theme inline {
   --font-sans: ui-rounded, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --color-paper: var(--paper);
+  --color-soft: var(--soft);
+  --color-brand: var(--brand);
+  --color-deep: var(--deep);
+  --color-ink: #3f3935;
+  /* Rounder corners everywhere. */
+  --radius-lg: 0.875rem;
+  --radius-xl: 1.25rem;
+  --radius-2xl: 1.75rem;
+  --radius-3xl: 2.25rem;
+}
+
+/* The colour choices. Peach is the default. Any element can carry
+   data-theme (the Background page uses that for its samples). */
+:root,
+[data-theme="peach"] {
+  --paper: #fff4ec;
+  --soft: #ffe2d4;
+  --brand: #e0705a;
+  --deep: #9a3f2c;
+  --print-colour: #f6c9b8;
+}
+[data-theme="bubblegum"] {
+  --paper: #fdf0f5;
+  --soft: #fbd7e5;
+  --brand: #d64a7f;
+  --deep: #952b53;
+  --print-colour: #f4bfd3;
+}
+[data-theme="mint"] {
+  --paper: #eef8f3;
+  --soft: #d0efe3;
+  --brand: #2e8b76;
+  --deep: #1e5c4e;
+  --print-colour: #b6e1d2;
+}
+[data-theme="lavender"] {
+  --paper: #f5f2fd;
+  --soft: #e4dcfb;
+  --brand: #7a5bd3;
+  --deep: #4a3393;
+  --print-colour: #d3c7f5;
+}
+
+/* The background print (public/print.svg: hearts, stars and dots), tinted with the theme's colour. */
+body {
+  background-color: var(--paper);
+}
+.print {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--paper);
+}
+body::before,
+.print::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-color: var(--print-colour);
+  mask: url(/print.svg) 0 0 / 96px 96px repeat;
+}
+.print::before {
+  position: absolute;
 }

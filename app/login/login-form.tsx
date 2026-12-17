@@ -6,7 +6,7 @@ import { supabaseBrowser } from "@/lib/supabase/browser";
 const input =
   "w-full rounded-xl border border-stone-300 bg-white px-4 py-3 text-lg outline-none focus:border-stone-500";
 const button =
-  "w-full rounded-xl bg-stone-800 px-4 py-3 text-lg font-medium text-white disabled:opacity-50";
+  "w-full rounded-xl bg-brand px-4 py-3 text-lg font-medium text-white disabled:opacity-50";
 
 export function LoginForm() {
   const router = useRouter();
