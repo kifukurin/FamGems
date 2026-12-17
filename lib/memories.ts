@@ -92,12 +92,19 @@ export async function listOnThisDay(me: MyFamily, today: string): Promise<Memory
 
 /** One memory, or null if it doesn't exist or this person may not see it. */
 export async function getMemory(me: MyFamily, id: string): Promise<Memory | null> {
-  const { data } = await me.supabase.from("memories").select(SELECT).eq("id", id).maybeSingle();
+  const [{ data }, { data: members }] = await Promise.all([
+    me.supabase.from("memories").select(SELECT).eq("id", id).maybeSingle(),
+    // Names the owner gave family members, to say who reacted.
+    me.supabase.from("family_members").select("user_id, display_name"),
+  ]);
   if (!data) return null;
-  return (await withLinks(me, [data as Row], Infinity))[0];
+  const names = new Map((members ?? []).map((m) => [m.user_id as string, m.display_name as string | null]));
+  return (await withLinks(me, [data as Row], Infinity, names))[0];
 }
 
-async function withLinks(me: MyFamily, rows: Row[], photosEach: number): Promise<Memory[]> {
+async function withLinks(
+  me: MyFamily, rows: Row[], photosEach: number, names?: Map<string, string | null>,
+): Promise<Memory[]> {
   const sorted = rows.map((r) => ({ ...r, photos: [...r.photos].sort((a, b) => a.position - b.position).slice(0, photosEach) }));
   // Links for each photo and its preview (if it has one). A file whose
   // upload never finished has no link: such a photo is skipped, and a
@@ -116,7 +123,7 @@ async function withLinks(me: MyFamily, rows: Row[], photosEach: number): Promise
     authorId: r.author_id,
     canEdit: canEditMemory(me, r.author_id),
     location: place(r.memory_locations),
-    reactions: countReactions(r.memory_reactions ?? [], me.userId),
+    reactions: countReactions(r.memory_reactions ?? [], me.userId, names),
     photos: r.photos
       .filter((p) => urls.has(p.storage_path))
       .map((p) => {

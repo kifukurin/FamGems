@@ -32,6 +32,11 @@ export function Reactions({ memoryId, counts }: { memoryId: string; counts: Reac
           </button>
         ))}
       </div>
+      {shown.some((r) => r.people.length > 0) && (
+        <p className="text-stone-600">
+          {shown.filter((r) => r.people.length > 0).map((r) => `${r.emoji} ${r.people.join(", ")}`).join("  ·  ")}
+        </p>
+      )}
       {failed && <p role="alert" className="text-sm text-amber-800">Couldn&apos;t save that. Please try again.</p>}
     </div>
   );

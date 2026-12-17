@@ -295,7 +295,11 @@ Vercel/GitHub secrets or the database. Jobs log counts, never contents.
 ### Reactions (built)
 - Everyone in the family, viewers included, can tap ❤️ 😍 😂 🥹 👏 on any memory they can see (on the memory's page); the timeline shows the counts.
 - Rules (enforced by the database, with privacy tests): only on memories you can see; only as yourself; you can take back only your own; reactions can't be edited; a removed member's reactions go with them; deleting a memory deletes its reactions.
-- Shows counts and your own, not names: the app doesn't keep people's names yet (only email addresses, which only the owner sees). "Who reacted" could come with a "your name" setting later.
+- Each memory's page says who reacted ("❤️ You, Dad, Grandma"); timeline cards show counts only.
+
+### Member names (built)
+- The owner gives each member an optional name ("Grandma", up to 40 characters) on the Family page, or when inviting (the name comes with them when they join). No separate "your name" page: only the owner sets names (owner's choice, to avoid bloat).
+- Everyone in the family sees the names; nobody outside it does. Email addresses stay visible to the owner only. Unnamed people show as "Someone". Enforced by the database, with privacy tests.
 
 ## Later (not in version 1)
 A map of memories, and browsing by place · group sharing · comments · search · monthly recaps · export/download everything · age slider and "then vs. now" · voice notes · short videos (with a length cap) · time capsules · offline mode and phone notifications.

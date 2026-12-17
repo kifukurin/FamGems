@@ -6,6 +6,7 @@ import { getMyFamily } from "@/lib/family";
 import { invitationEmail } from "@/lib/invitation-email";
 import { isUuid } from "@/lib/memory-input";
 import { longDate } from "@/lib/memories";
+import { cleanName } from "@/lib/names";
 import { sendEmail } from "@/lib/send-email";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
@@ -34,7 +35,7 @@ type Me = NonNullable<Awaited<ReturnType<typeof owner>>>;
 
 // Creates (or renews) the invitation, makes sure the account exists, and
 // sends our own email. Supabase itself sends nothing.
-async function invite(me: Me, email: string, role: "viewer" | "editor"): Promise<FamilyState> {
+async function invite(me: Me, email: string, role: "viewer" | "editor", name: string | null): Promise<FamilyState> {
   const admin = supabaseAdmin();
   if (!admin) return { error: NOT_SET_UP };
 
@@ -47,7 +48,7 @@ async function invite(me: Me, email: string, role: "viewer" | "editor"): Promise
   await me.supabase.from("invitations").delete().eq("email", email).is("accepted_at", null);
   const { data: inv, error } = await me.supabase
     .from("invitations")
-    .insert({ family_id: me.familyId, email, role, invited_by: me.userId })
+    .insert({ family_id: me.familyId, email, role, invited_by: me.userId, display_name: name })
     .select("expires_at")
     .single();
   if (error || !inv) return { error: "Couldn't save the invitation. Please try again." };
@@ -78,16 +79,18 @@ export async function inviteMember(_prev: FamilyState, formData: FormData): Prom
   const role = formData.get("role") === "editor" ? "editor" : formData.get("role") === "viewer" ? "viewer" : null;
   if (!EMAIL.test(email) || email.length > 254) return { error: "Please enter a valid email address." };
   if (!role) return { error: "Please choose viewer or editor." };
-  return invite(me, email, role);
+  const name = cleanName(formData.get("name"));
+  if (name && typeof name === "object") return { error: name.error };
+  return invite(me, email, role, name);
 }
 
 export async function resendInvitation(_prev: FamilyState, formData: FormData): Promise<FamilyState> {
   const me = await owner();
   const id = formData.get("id");
   if (!me || !isUuid(id)) return { error: "Only the owner can invite people." };
-  const { data } = await me.supabase.from("invitations").select("email, role").eq("id", id).is("accepted_at", null).maybeSingle();
+  const { data } = await me.supabase.from("invitations").select("email, role, display_name").eq("id", id).is("accepted_at", null).maybeSingle();
   if (!data) return { error: "That invitation no longer exists." };
-  return invite(me, data.email, data.role);
+  return invite(me, data.email, data.role, data.display_name);
 }
 
 export async function cancelInvitation(formData: FormData): Promise<void> {
@@ -131,6 +134,24 @@ export async function changeRole(_prev: FamilyState, formData: FormData): Promis
   if (error || !data?.length) return { error: "Couldn't change their access. Please try again." };
   refresh();
   return { ok: Date.now(), message: role === "editor" ? "They're now an editor." : "They're now a viewer." };
+}
+
+// Gives a member a name ("Grandma"), shown to the family next to their
+// reactions. Empty removes it. The database checks again: only the owner
+// may change member rows.
+export async function renameMember(_prev: FamilyState, formData: FormData): Promise<FamilyState> {
+  const me = await owner();
+  const userId = formData.get("userId");
+  if (!me) return { error: "Only the owner can change names." };
+  if (!isUuid(userId)) return { error: "That change isn't possible." };
+  const name = cleanName(formData.get("name"));
+  if (name && typeof name === "object") return { error: name.error };
+  const { data, error } = await me.supabase
+    .from("family_members").update({ display_name: name })
+    .eq("family_id", me.familyId).eq("user_id", userId).select("user_id");
+  if (error || !data?.length) return { error: "Couldn't save the name. Please try again." };
+  refresh();
+  return { ok: Date.now(), message: name ? "Name saved." : "Name removed." };
 }
 
 // An account that belongs to no family and has no pending invitation is
