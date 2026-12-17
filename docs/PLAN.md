@@ -301,6 +301,12 @@ Vercel/GitHub secrets or the database. Jobs log counts, never contents.
 - The owner gives each member an optional name ("Grandma", up to 40 characters) on the Family page, or when inviting (the name comes with them when they join). No separate "your name" page: only the owner sets names (owner's choice, to avoid bloat).
 - Everyone in the family sees the names; nobody outside it does. Email addresses stay visible to the owner only. Unnamed people show as "Someone". Enforced by the database, with privacy tests.
 
+### Bottom bar and look (built)
+- A bar along the bottom: **Home**, a round **+** to post (owners and editors only) and **More** (Children, Reminders, Family and Background, each shown only to those who can use it, and Sign out). Hidden while writing or editing a memory.
+- A softer look: rounder corners, and a faint print of hearts, stars and dots (`public/print.svg`).
+- **Background** (under More): Peach (default), Bubblegum, Mint or Lavender. Each person's choice is kept on their own device, not in the database, so it needs no privacy rules.
+- Later: swap the print for proper artwork (e.g. a freely licensed emoji set such as ponies, baby dinosaurs and paw prints, or a bought pattern pack). Hand-drawn-in-code animals were tried and rejected.
+
 ## Later (not in version 1)
 A map of memories, and browsing by place · group sharing · comments · search · monthly recaps · export/download everything · age slider and "then vs. now" · voice notes · short videos (with a length cap) · time capsules · offline mode and phone notifications.
 

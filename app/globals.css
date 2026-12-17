@@ -49,7 +49,7 @@
   --print-colour: #d3c7f5;
 }
 
-/* The background print (public/print.svg), tinted with the theme's colour. */
+/* The background print (public/print.svg: hearts, stars and dots), tinted with the theme's colour. */
 body {
   background-color: var(--paper);
 }
@@ -66,7 +66,7 @@ body::before,
   z-index: -1;
   pointer-events: none;
   background-color: var(--print-colour);
-  mask: url(/print.svg) 0 0 / 128px 128px repeat;
+  mask: url(/print.svg) 0 0 / 96px 96px repeat;
 }
 .print::before {
   position: absolute;
