@@ -3,7 +3,7 @@ import { ageLabel } from "@/lib/age";
 import type { MyFamily } from "@/lib/family";
 import { earlierDates } from "@/lib/on-this-day";
 import { countReactions, type ReactionCount } from "@/lib/reactions";
-import type { TimelineItem } from "@/lib/timeline";
+import { monthAfter, searchWords, type TimelineFilter, type TimelineItem } from "@/lib/timeline";
 
 // Photo links work for 10 minutes only (see CLAUDE.md), so a link that leaks
 // stops working quickly. Pages ask for fresh links every time they load.
@@ -54,12 +54,13 @@ export const PAGE_SIZE = 20;
 
 /**
  * Memories the signed-in person may see, newest first, a page at a time.
- * With childId: only memories that child is in. (The database's rules
- * decide which memories each person may see at all.)
+ * Filters: only one child's memories; only from a month back; only notes
+ * with every word searched for. (The database's rules decide which
+ * memories each person may see at all, so search finds nothing more.)
  */
 export async function listMemories(
   me: MyFamily,
-  { offset = 0, limit = PAGE_SIZE, childId }: { offset?: number; limit?: number; childId?: string } = {},
+  { offset = 0, limit = PAGE_SIZE, childId, month, q }: { offset?: number; limit?: number } & TimelineFilter = {},
 ): Promise<Memory[]> {
   // "only:" is a second, filtering link to the children, so the memory
   // still lists all of its children (for their ages), not just this one.
@@ -67,12 +68,32 @@ export async function listMemories(
     .from("memories")
     .select(childId ? `${SELECT}, only:memory_children!inner(child_id)` : SELECT);
   if (childId) query = query.eq("only.child_id", childId);
+  if (month) query = query.lt("memory_date", monthAfter(month));
+  for (const w of q ? searchWords(q) : []) query = query.ilike("note", w);
   const { data } = await query
     .order("memory_date", { ascending: false })
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
     .range(offset, offset + limit - 1);
   return withLinks(me, (data ?? []) as unknown as Row[], 1);
+}
+
+/**
+ * The date of every memory this person may see (or one child's), newest
+ * first, for the month slider beside the timeline. Only dates: a few
+ * bytes each, fetched 1,000 at a time.
+ */
+export async function listDates(me: MyFamily, childId?: string): Promise<string[]> {
+  const dates: string[] = [];
+  for (let from = 0; from < 20_000; from += 1000) {
+    let query = me.supabase.from("memories").select(childId ? "memory_date, only:memory_children!inner(child_id)" : "memory_date");
+    if (childId) query = query.eq("only.child_id", childId);
+    const { data } = await query.order("memory_date", { ascending: false }).order("id").range(from, from + 999);
+    const rows = (data ?? []) as unknown as { memory_date: string }[];
+    dates.push(...rows.map((r) => r.memory_date));
+    if (rows.length < 1000) break;
+  }
+  return dates;
 }
 
 /**

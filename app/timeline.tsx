@@ -1,12 +1,12 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { appendPage, dayLabel, groupByMonth, type TimelineItem } from "@/lib/timeline";
+import { appendPage, dayLabel, groupByMonth, type TimelineFilter, type TimelineItem } from "@/lib/timeline";
 import { olderMemories } from "./timeline-actions";
 
 // The first page comes from the server with the page; older ones load as
 // you scroll near the bottom (or tap "Show older memories").
-export function Timeline({ first, childId, pageSize }: { first: TimelineItem[]; childId: string | null; pageSize: number }) {
+export function Timeline({ first, filter, pageSize }: { first: TimelineItem[]; filter: TimelineFilter; pageSize: number }) {
   const [older, setOlder] = useState<TimelineItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [reachedEnd, setReachedEnd] = useState(false);
@@ -22,7 +22,7 @@ export function Timeline({ first, childId, pageSize }: { first: TimelineItem[]; 
     setLoading(true);
     setFailed(false);
     try {
-      const page = await olderMemories(first.length + older.length, childId);
+      const page = await olderMemories(first.length + older.length, filter);
       setOlder((o) => appendPage(o, page));
       if (page.length < pageSize) setReachedEnd(true);
     } catch {
@@ -43,7 +43,7 @@ export function Timeline({ first, childId, pageSize }: { first: TimelineItem[]; 
   return (
     <div className="flex flex-col gap-6">
       {groupByMonth(items).map((g) => (
-        <section key={g.month} className="flex flex-col gap-3">
+        <section key={g.month} data-month={g.month} className="flex scroll-mt-2 flex-col gap-3">
           <h3 className="sticky top-2 z-10 w-fit rounded-full bg-white/95 px-4 py-1.5 font-semibold text-deep shadow-sm ring-1 ring-soft backdrop-blur">
             {g.label}
           </h3>
