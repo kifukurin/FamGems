@@ -9,6 +9,7 @@ export type TimelineItem = {
   visibility: "private" | "family";
   picture: string | null; // a short-lived link to the small preview
   ages: { name: string; age: string }[];
+  reactions: { emoji: string; count: number }[]; // only ones someone chose
 };
 
 const utc = (date: string) => new Date(`${date}T00:00:00Z`);

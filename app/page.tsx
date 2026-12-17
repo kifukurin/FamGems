@@ -3,8 +3,10 @@ import Link from "next/link";
 import { io } from "next/cache";
 import { Suspense } from "react";
 import { appName } from "@/lib/app-name";
-import { canWrite, getMyFamily, type Child } from "@/lib/family";
-import { listMemories, PAGE_SIZE, toTimeline } from "@/lib/memories";
+import { today } from "@/lib/age";
+import { canWrite, FAMILY_TIME_ZONE, getMyFamily, type Child } from "@/lib/family";
+import { listMemories, listOnThisDay, longDate, PAGE_SIZE, toTimeline } from "@/lib/memories";
+import { yearsAgo } from "@/lib/on-this-day";
 import { isUuid } from "@/lib/memory-input";
 import { signOut } from "./actions";
 import { Timeline } from "./timeline";
@@ -53,6 +55,8 @@ async function HomeContent({ searchParams }: { searchParams: PageProps<"/">["sea
   const wanted = (await searchParams).child;
   const child = children.find((c) => isUuid(wanted) && c.id === wanted) ?? null;
   const first = toTimeline(await listMemories(me, { childId: child?.id }));
+  const now = today(FAMILY_TIME_ZONE);
+  const thisDay = child ? [] : toTimeline(await listOnThisDay(me, now));
   const editable = canWrite(me.role);
   const pill = "rounded-full border px-4 py-2";
 
@@ -78,6 +82,33 @@ async function HomeContent({ searchParams }: { searchParams: PageProps<"/">["sea
         <Link href="/memories/new" className="rounded-xl bg-stone-800 px-6 py-4 text-center text-lg font-medium text-white">
           Post a memory
         </Link>
+      )}
+
+      {thisDay.length > 0 && (
+        <section aria-labelledby="on-this-day" className="flex flex-col gap-3 rounded-2xl bg-amber-50 p-4">
+          <h2 id="on-this-day" className="text-lg font-medium text-amber-900">On this day</h2>
+          <ul className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1">
+            {thisDay.map((m) => (
+              <li key={m.id} className={`snap-start ${thisDay.length === 1 ? "w-full" : "w-56 shrink-0"}`}>
+                <Link href={`/memories/${m.id}`} className="flex flex-col gap-2 rounded-xl bg-white p-2 shadow-sm">
+                  {m.picture && (
+                    // eslint-disable-next-line @next/next/no-img-element -- private, short-lived links
+                    <img src={m.picture} alt="" className="aspect-[4/3] w-full rounded-lg bg-stone-200 object-cover" />
+                  )}
+                  <span className="px-1 font-medium">
+                    {yearsAgo(now, m.date)}
+                    {m.visibility === "private" && <span className="ml-2 text-sm font-normal text-stone-500">🔒 Private</span>}
+                  </span>
+                  <span className="-mt-2 px-1 text-sm text-stone-500">{longDate(m.date)}</span>
+                  {m.ages.map((a) => (
+                    <span key={a.name} className="-mt-1 px-1 text-sm text-stone-500">{a.name}: {a.age}</span>
+                  ))}
+                  {m.note && <span className="line-clamp-2 px-1 pb-1 text-stone-600">{m.note}</span>}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <section className="flex flex-col gap-3">

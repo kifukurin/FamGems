@@ -7,6 +7,7 @@ import { getMyFamily } from "@/lib/family";
 import { isUuid } from "@/lib/memory-input";
 import { getMemory, longDate } from "@/lib/memories";
 import { DeleteMemory } from "./delete-memory";
+import { Reactions } from "./reactions";
 
 export default function MemoryPage({ params, searchParams }: PageProps<"/memories/[id]">) {
   return (
@@ -52,6 +53,7 @@ async function MemoryView({ id, failed }: { id: string; failed: number }) {
           className="h-auto w-full rounded-2xl bg-stone-200" />
       ))}
       {memory.note && <p className="text-lg leading-7 whitespace-pre-wrap">{memory.note}</p>}
+      <Reactions memoryId={memory.id} counts={memory.reactions} />
       {memory.location && (
         <p className="text-stone-600">
           📍{" "}

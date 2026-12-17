@@ -1,6 +1,8 @@
 import "server-only";
 import { ageLabel } from "@/lib/age";
 import type { MyFamily } from "@/lib/family";
+import { earlierDates } from "@/lib/on-this-day";
+import { countReactions, type ReactionCount } from "@/lib/reactions";
 import type { TimelineItem } from "@/lib/timeline";
 
 // Photo links work for 10 minutes only (see CLAUDE.md), so a link that leaks
@@ -23,6 +25,8 @@ export type Memory = {
   // Only ever filled in for the owner and editors (the database hides it
   // from everyone else).
   location: { lat: number; lng: number } | null;
+  // Every reaction, with how many people chose it and whether you did.
+  reactions: ReactionCount[];
 };
 
 type Row = {
@@ -34,10 +38,11 @@ type Row = {
   photos: { id: string; storage_path: string; thumb_path: string | null; width: number | null; height: number | null; position: number }[];
   memory_children: { children: MemoryChild | MemoryChild[] | null }[];
   memory_locations?: { latitude: number; longitude: number } | { latitude: number; longitude: number }[] | null;
+  memory_reactions?: { emoji: string; user_id: string }[] | null;
 };
 
 const SELECT =
-  "id, memory_date, note, visibility, author_id, photos(id, storage_path, thumb_path, width, height, position), memory_children(children(id, name, birthdate)), memory_locations(latitude, longitude)";
+  "id, memory_date, note, visibility, author_id, photos(id, storage_path, thumb_path, width, height, position), memory_children(children(id, name, birthdate)), memory_locations(latitude, longitude), memory_reactions(emoji, user_id)";
 
 // Owners change anything; editors only what they posted; viewers nothing.
 // (The database enforces the same rule; this only decides which buttons show.)
@@ -70,6 +75,21 @@ export async function listMemories(
   return withLinks(me, (data ?? []) as unknown as Row[], 1);
 }
 
+/**
+ * "On this day": memories from today's date in earlier years, newest first.
+ * (The database's rules decide which of them this person may see.)
+ */
+export async function listOnThisDay(me: MyFamily, today: string): Promise<Memory[]> {
+  const { data } = await me.supabase
+    .from("memories")
+    .select(SELECT)
+    .in("memory_date", earlierDates(today))
+    .order("memory_date", { ascending: false })
+    .order("created_at", { ascending: false })
+    .limit(10);
+  return withLinks(me, (data ?? []) as unknown as Row[], 1);
+}
+
 /** One memory, or null if it doesn't exist or this person may not see it. */
 export async function getMemory(me: MyFamily, id: string): Promise<Memory | null> {
   const { data } = await me.supabase.from("memories").select(SELECT).eq("id", id).maybeSingle();
@@ -96,6 +116,7 @@ async function withLinks(me: MyFamily, rows: Row[], photosEach: number): Promise
     authorId: r.author_id,
     canEdit: canEditMemory(me, r.author_id),
     location: place(r.memory_locations),
+    reactions: countReactions(r.memory_reactions ?? [], me.userId),
     photos: r.photos
       .filter((p) => urls.has(p.storage_path))
       .map((p) => {
@@ -129,5 +150,6 @@ export function toTimeline(memories: Memory[]): TimelineItem[] {
     visibility: m.visibility,
     picture: m.photos[0]?.small ?? null,
     ages: m.children.map((c) => ({ name: c.name, age: ageLabel(c.birthdate, m.date) })),
+    reactions: m.reactions.filter((r) => r.count > 0).map(({ emoji, count }) => ({ emoji, count })),
   }));
 }
