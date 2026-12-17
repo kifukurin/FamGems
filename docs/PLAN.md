@@ -307,8 +307,12 @@ Vercel/GitHub secrets or the database. Jobs log counts, never contents.
 - **Background** (under More): Peach (default), Bubblegum, Mint or Lavender. Each person's choice is kept on their own device, not in the database, so it needs no privacy rules.
 - Later: swap the print for proper artwork (e.g. a freely licensed emoji set such as ponies, baby dinosaurs and paw prints, or a bought pattern pack). Hand-drawn-in-code animals were tried and rejected.
 
+### Search and month slider (built)
+- **Search** (🔍 at the top of the home screen): finds memories whose note has every word typed, in any case ("beach sand"). It searches through the same database rules as the timeline, so it can only find memories that person could already see: viewers never find Private ones. Nothing is stored about what was searched. No database change.
+- **Month slider** down the right-hand edge of the timeline (once there are 3 or more months): drag it and a bubble shows the month and how many memories it has; let go to jump there. A month already loaded is scrolled to; otherwise the timeline restarts from that month ("From March 2024 back · Back to newest") and keeps loading older ones as you scroll. It moves only by month, evenly spaced, newest at the top. It fetches only the dates of the memories (a few bytes each), not the memories themselves.
+
 ## Later (not in version 1)
-A map of memories, and browsing by place · group sharing · comments · search · monthly recaps · export/download everything · age slider and "then vs. now" · voice notes · short videos (with a length cap) · time capsules · offline mode and phone notifications.
+A map of memories, and browsing by place · group sharing · comments · monthly recaps · export/download everything · age slider and "then vs. now" · voice notes · short videos (with a length cap) · time capsules · offline mode and phone notifications.
 
 **For future consideration: opening the app to other families.** Today it is built for one family. Letting others sign up would need, at least:
 - Rethinking the invite-only rules: today "no code may create a family except the one-time setup script" and public sign-up is off (see CLAUDE.md). A sign-up flow that creates a family per new owner, with its own privacy tests (one family must never see another's: the database already checks this on every table).

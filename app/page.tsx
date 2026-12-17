@@ -5,11 +5,13 @@ import { Suspense } from "react";
 import { appName } from "@/lib/app-name";
 import { today } from "@/lib/age";
 import { canWrite, FAMILY_TIME_ZONE, getMyFamily, type Child } from "@/lib/family";
-import { listMemories, listOnThisDay, longDate, PAGE_SIZE, toTimeline } from "@/lib/memories";
+import { listDates, listMemories, listOnThisDay, longDate, PAGE_SIZE, toTimeline } from "@/lib/memories";
+import { cleanFilter, countByMonth, monthLabel } from "@/lib/timeline";
 import { yearsAgo } from "@/lib/on-this-day";
 import { isUuid } from "@/lib/memory-input";
 import { signOut } from "./actions";
 import { NavBar } from "./nav-bar";
+import { MonthSlider } from "./month-slider";
 import { Timeline } from "./timeline";
 
 export default function Home({ searchParams }: PageProps<"/">) {
@@ -52,12 +54,15 @@ async function HomeContent({ searchParams }: { searchParams: PageProps<"/">["sea
     .select("id, name, birthdate")
     .order("birthdate", { ascending: true });
   const children = (data ?? []) as Child[];
-  // ?child=<id> shows only that child's memories.
-  const wanted = (await searchParams).child;
-  const child = children.find((c) => isUuid(wanted) && c.id === wanted) ?? null;
-  const first = toTimeline(await listMemories(me, { childId: child?.id }));
+  // ?child=<id> shows only that child's memories; ?month=2024-03 starts
+  // the timeline at that month (from the slider).
+  const params = await searchParams;
+  const child = children.find((c) => isUuid(params.child) && c.id === params.child) ?? null;
+  const filter = cleanFilter({ childId: child?.id, month: params.month });
+  const [first, dates] = await Promise.all([listMemories(me, filter).then(toTimeline), listDates(me, filter.childId)]);
+  const months = countByMonth(dates);
   const now = today(FAMILY_TIME_ZONE);
-  const thisDay = child ? [] : toTimeline(await listOnThisDay(me, now));
+  const thisDay = child || filter.month ? [] : toTimeline(await listOnThisDay(me, now));
   const editable = canWrite(me.role);
   const pill = "rounded-full border px-4 py-2";
 
@@ -66,6 +71,11 @@ async function HomeContent({ searchParams }: { searchParams: PageProps<"/">["sea
       <header className="flex items-center gap-3">
         <Image src="/icon-192.png" alt="" width={48} height={48} className="rounded-2xl shadow-sm" priority />
         <h1 className="flex-1 text-2xl font-semibold tracking-tight">{me.familyName ?? appName}</h1>
+        <Link href="/search" aria-label="Search" className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-stone-600 shadow-sm ring-1 ring-soft">
+          <svg viewBox="0 0 24 24" width={22} height={22} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden>
+            <circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" />
+          </svg>
+        </Link>
       </header>
 
       {thisDay.length > 0 && (
@@ -115,12 +125,19 @@ async function HomeContent({ searchParams }: { searchParams: PageProps<"/">["sea
             <Link href="/children" className="underline">Add your children</Link> to see their ages on every memory.
           </p>
         ) : null}
+        {filter.month && (
+          <p className="flex items-center justify-between gap-3 rounded-2xl bg-soft px-4 py-2 text-deep">
+            <span>From {monthLabel(`${filter.month}-01`)} back</span>
+            <Link href={child ? `/?child=${child.id}` : "/"} className="shrink-0 font-medium underline">Back to newest</Link>
+          </p>
+        )}
         {first.length === 0 ? (
           <p className="text-stone-500">{child ? `No memories with ${child.name} yet.` : "No memories yet."}</p>
         ) : (
-          // A different child starts a fresh timeline.
-          <Timeline key={child?.id ?? "everyone"} first={first} childId={child?.id ?? null} pageSize={PAGE_SIZE} />
+          // A different child or month starts a fresh timeline.
+          <Timeline key={`${child?.id ?? "everyone"} ${filter.month ?? ""}`} first={first} filter={filter} pageSize={PAGE_SIZE} />
         )}
+        <MonthSlider key={child?.id ?? "everyone"} months={months} filter={filter} />
       </section>
 
       <NavBar canPost={editable} />
