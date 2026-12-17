@@ -11,6 +11,12 @@ export function ReminderForm({ enabled, hour, skip, email }: { enabled: boolean;
     // key: after saving, the page sends the saved values; showing a fresh form
     // with them keeps the boxes in step (React clears a form after sending it).
     <form key={`${enabled}-${hour}-${skip}`} action={action} className="flex flex-col gap-5 rounded-2xl bg-white p-5 shadow-sm">
+      {/* What's saved right now, in words, so it's clear without reading the boxes. */}
+      <p data-testid="reminder-now" className={`rounded-xl px-4 py-3 ${enabled ? "bg-green-50 text-green-900" : "bg-stone-100 text-stone-700"}`}>
+        {enabled
+          ? `On: you get a reminder around ${hourLabel(hour)} every day${skip ? ", except on days you've already posted" : ""}. It stays on until you switch it off.`
+          : "Off: you don't get reminders. Tick the box below and tap Save to start."}
+      </p>
       <label className="flex items-center gap-3 text-lg">
         <input type="checkbox" name="enabled" defaultChecked={enabled} className="h-6 w-6 accent-stone-800" />
         Email me a daily reminder to post
