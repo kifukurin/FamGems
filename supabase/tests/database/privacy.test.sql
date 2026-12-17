@@ -792,5 +792,77 @@ select is((select count(*)::int from public.memory_reactions
            where memory_id = '30000000-0000-0000-0000-00000000000b'), 0,
   '...deletes its reactions too');
 
+-------------------------------------------------------------------------------
+-- Names: only the owner sets them; only the family sees them
+-------------------------------------------------------------------------------
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select is(
+  pg_temp.changed($q$ update public.family_members set display_name = 'Dad'
+                    where user_id = '00000000-0000-0000-0000-00000000000e' $q$),
+  1, 'names: the owner can name a member');
+select throws_ok(
+  $$ update public.family_members set display_name = repeat('x', 41)
+     where user_id = '00000000-0000-0000-0000-00000000000e' $$,
+  '23514', null, 'names: at most 40 characters');
+select throws_ok(
+  $$ update public.family_members set display_name = ' Dad'
+     where user_id = '00000000-0000-0000-0000-00000000000e' $$,
+  '23514', null, 'names: no spaces at either end');
+select throws_ok(
+  $$ update public.family_members set display_name = ''
+     where user_id = '00000000-0000-0000-0000-00000000000e' $$,
+  '23514', null, 'names: not empty (no name is "no name", not "")');
+
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+select is(
+  (select display_name from public.family_members where user_id = '00000000-0000-0000-0000-00000000000e'),
+  'Dad', 'names: a viewer sees family members'' names');
+select is(
+  pg_temp.changed($q$ update public.family_members set display_name = 'Me'
+                    where user_id = '00000000-0000-0000-0000-00000000000b' $q$),
+  0, 'names: a viewer cannot name themselves');
+select is(
+  pg_temp.changed($q$ update public.family_members set display_name = 'Bob'
+                    where user_id = '00000000-0000-0000-0000-00000000000e' $q$),
+  0, 'names: a viewer cannot rename someone else');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
+select is(
+  pg_temp.changed($q$ update public.family_members set display_name = 'Boss'
+                    where user_id = '00000000-0000-0000-0000-00000000000e' $q$),
+  0, 'names: an editor cannot rename themselves');
+select is(
+  pg_temp.changed($q$ update public.invitations set display_name = 'Boss' $q$),
+  0, 'names: an editor cannot change names on invitations');
+
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000f0');
+select is(
+  (select count(*)::int from public.family_members where display_name = 'Dad'),
+  0, 'names: another family sees none of our names');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+select is((select count(*)::int from public.family_members), 0,
+  'names: a signed-in stranger (or removed member) sees no names');
+select pg_temp.as_anon();
+select throws_ok($$ select display_name from public.family_members $$, '42501', null,
+  'names: signed-out visitors see nothing');
+
+-- A name given on the invitation comes along when they join.
+select pg_temp.as_admin();
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000a4', 'named@example.test');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select is(
+  pg_temp.changed($q$ insert into public.invitations (family_id, email, role, invited_by, display_name)
+                    values ((select f from t), 'named@example.test', 'viewer',
+                            '00000000-0000-0000-0000-00000000000a', 'Grandma') $q$),
+  1, 'names: the owner can invite someone with a name');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a4');
+select is(public.accept_invitation(), (select f from t), 'names: the named person joins');
+select is(
+  (select display_name from public.family_members where user_id = '00000000-0000-0000-0000-0000000000a4'),
+  'Grandma', 'names: ...and arrives with the name from the invitation');
+select is(
+  (select role from public.family_members where user_id = '00000000-0000-0000-0000-0000000000a4'),
+  'viewer', 'names: ...and the invited role');
+select pg_temp.as_admin();
+
 select * from finish();
 rollback;

@@ -1,7 +1,8 @@
 "use client";
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
-import { cancelInvitation, changeRole, inviteMember, removeMember, resendInvitation, type FamilyState } from "./actions";
+import { cancelInvitation, changeRole, inviteMember, removeMember, renameMember, resendInvitation, type FamilyState } from "./actions";
+import { MAX_NAME } from "@/lib/names";
 
 const input =
   "w-full rounded-xl border border-stone-300 bg-white px-4 py-3 text-lg outline-none focus:border-stone-500";
@@ -17,6 +18,10 @@ export function InviteForm() {
         Email address
         <input name="email" type="email" required autoComplete="off" inputMode="email"
           placeholder="name@example.com" className={input} />
+      </label>
+      <label className="flex flex-col gap-1 text-stone-600">
+        Name <span className="-mt-1 text-sm text-stone-500">optional, e.g. Grandma. The family sees it next to their reactions.</span>
+        <input name="name" type="text" autoComplete="off" maxLength={MAX_NAME} className={input} />
       </label>
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 text-stone-600">They can…</legend>
@@ -37,11 +42,11 @@ export function InviteForm() {
   );
 }
 
-export function PendingRow({ id, email, role, status }: { id: string; email: string; role: string; status: string }) {
+export function PendingRow({ id, email, role, status, name }: { id: string; email: string; role: string; status: string; name: string | null }) {
   const [state, resend, pending] = useActionState<FamilyState, FormData>(resendInvitation, {});
   return (
     <li className="flex flex-col gap-2 rounded-2xl bg-white p-4 shadow-sm">
-      <p className="break-all font-medium">{email}</p>
+      <p className="break-all font-medium">{name ? <>{name} <span className="font-normal text-stone-500">({email})</span></> : email}</p>
       <p className="text-sm text-stone-500">{roleName[role]} · {status}</p>
       {state.error && <p role="alert" className="text-red-700">{state.error}</p>}
       {state.message && <p role="status" className="text-green-800">{state.message}</p>}
@@ -60,8 +65,9 @@ export function PendingRow({ id, email, role, status }: { id: string; email: str
   );
 }
 
-export function MemberRow({ userId, email, role, isMe }: { userId: string; email: string; role: string; isMe: boolean }) {
+export function MemberRow({ userId, email, role, isMe, name }: { userId: string; email: string; role: string; isMe: boolean; name: string }) {
   const [state, change, changing] = useActionState<FamilyState, FormData>(changeRole, {});
+  const [named, rename, renaming] = useActionState<FamilyState, FormData>(renameMember, {});
   const canManage = !isMe && role !== "owner";
   const next = role === "editor" ? "viewer" : "editor";
   const warning = next === "editor"
@@ -70,9 +76,22 @@ export function MemberRow({ userId, email, role, isMe }: { userId: string; email
   return (
     <li className="flex flex-col gap-2 rounded-2xl bg-white p-4 shadow-sm">
       <span className="flex min-w-0 flex-col">
-        <span className="break-all font-medium">{email}{isMe && <span className="font-normal text-stone-500"> (you)</span>}</span>
+        <span className="break-all font-medium">{name || email}{isMe && <span className="font-normal text-stone-500"> (you)</span>}</span>
+        {name && <span className="break-all text-sm text-stone-500">{email}</span>}
         <span className="text-sm text-stone-500">{roleName[role] ?? role}</span>
       </span>
+      {/* key: after saving, show the saved name (React clears a form after sending it). */}
+      <form key={name} action={rename} className="flex gap-2">
+        <input type="hidden" name="userId" value={userId} />
+        <input name="name" type="text" defaultValue={name} maxLength={MAX_NAME} aria-label={`Name for ${email}`}
+          placeholder="Name, e.g. Grandma" autoComplete="off"
+          className="min-w-0 flex-1 rounded-xl border border-stone-300 bg-white px-3 py-2 outline-none focus:border-stone-500" />
+        <button disabled={renaming} className="shrink-0 rounded-xl border border-stone-300 px-4 py-2 text-stone-700 disabled:opacity-50">
+          {renaming ? "Saving…" : "Save"}
+        </button>
+      </form>
+      {named.error && <p role="alert" className="text-red-700">{named.error}</p>}
+      {named.message && <p role="status" className="text-green-800">{named.message}</p>}
       {state.error && <p role="alert" className="text-red-700">{state.error}</p>}
       {state.message && <p role="status" className="text-green-800">{state.message}</p>}
       {canManage && (
