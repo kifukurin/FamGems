@@ -68,15 +68,23 @@ function Card({ m }: { m: TimelineItem }) {
   return (
     <li>
       <Link href={`/memories/${m.id}`} className="flex gap-3 rounded-2xl bg-white p-3 shadow-sm">
-        {m.picture ? (
-          // eslint-disable-next-line @next/next/no-img-element -- private, short-lived links
-          <img src={m.picture} alt="" loading="lazy" className="h-24 w-24 shrink-0 rounded-xl bg-stone-200 object-cover" />
-        ) : (
-          <span className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-stone-100 text-3xl text-stone-300">✎</span>
-        )}
+        <span className="relative h-24 w-24 shrink-0">
+          {m.picture ? (
+            // eslint-disable-next-line @next/next/no-img-element -- private, short-lived links
+            <img src={m.picture} alt="" loading="lazy" className="h-24 w-24 rounded-xl bg-stone-200 object-cover" />
+          ) : (
+            <span className="flex h-24 w-24 items-center justify-center rounded-xl bg-stone-100 text-3xl text-stone-300">
+              {m.video ? "▶" : m.voice ? "🎙" : "✎"}
+            </span>
+          )}
+          {m.video && m.picture && (
+            <span className="absolute bottom-1.5 left-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-xs text-white" aria-label="Video">▶</span>
+          )}
+        </span>
         <span className="flex min-w-0 flex-col justify-center gap-1">
           <span className="font-medium">
             {dayLabel(m.date)}
+            {m.voice && <span className="ml-2" aria-label="Has a voice note">🎙</span>}
             {m.visibility === "private" && <span className="ml-2 text-sm font-normal text-stone-500">🔒 Private</span>}
           </span>
           {m.ages.map((a) => (

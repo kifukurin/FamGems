@@ -78,16 +78,21 @@ echo "Tables without privacy rules: $unprotected. Privacy rules restored: $polic
 
 # 4. Every photo file the restored database expects must be in the backup
 #    (in photos/, or in deleted/ if it was deleted since last night).
-psql "$fresh" -XAtq -c "select name from storage.objects where bucket_id = 'photos'" | sort -u > "$work/expected"
+#    Voice notes are files in the same bucket; videos are backed up under
+#    videos/ (from their own bucket, see scripts/nightly-photos.mts).
+{ psql "$fresh" -XAtq -c "select name from storage.objects where bucket_id = 'photos'"
+  psql "$fresh" -XAtq -c "select 'videos/' || storage_path from public.photos where kind = 'video'"
+} | sort -u > "$work/expected"
 { s3 s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix photos/ --query 'Contents[].Key' --output text
+  s3 s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix videos/ --query 'Contents[].Key' --output text
   s3 s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix deleted/ --query 'Contents[].Key' --output text
 } | tr '\t' '\n' | grep -v '^None$' | sed -E 's#^photos/##; s#^deleted/[0-9-]{10}/##' | sort -u > "$work/have"
 missing=$(comm -23 "$work/expected" "$work/have" | wc -l)
-echo "Photo files expected: $(wc -l < "$work/expected"). Missing from the backup: $missing."
-[ "$missing" -eq 0 ] || { echo "FAIL: some photo files are not backed up."; fail=1; }
+echo "Photo, video and voice files expected: $(wc -l < "$work/expected"). Missing from the backup: $missing."
+[ "$missing" -eq 0 ] || { echo "FAIL: some files are not backed up."; fail=1; }
 
 # One photo, downloaded back, must be a real JPEG.
-sample=$(head -n 1 "$work/have")
+sample=$(grep '\.jpg$' "$work/have" | grep -v '^videos/' | head -n 1)
 if [ -n "$sample" ]; then
   s3 s3 cp "s3://$R2_BUCKET/photos/$sample" "$work/sample.jpg" --only-show-errors 2>/dev/null \
     || s3 s3 cp "s3://$R2_BUCKET/$(s3 s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix deleted/ --query 'Contents[0].Key' --output text)" "$work/sample.jpg" --only-show-errors

@@ -3,7 +3,7 @@ import test from "node:test";
 import { appendPage, cleanFilter, countByMonth, dayLabel, groupByMonth, monthAfter, monthLabel, searchWords, type TimelineItem } from "./timeline.ts";
 
 const item = (id: string, date: string): TimelineItem =>
-  ({ id, date, note: "", visibility: "family", picture: null, ages: [], reactions: [] });
+  ({ id, date, note: "", visibility: "family", picture: null, video: false, voice: false, ages: [], reactions: [] });
 
 test("labels months and days", () => {
   assert.equal(monthLabel("2026-12-01"), "December 2026");

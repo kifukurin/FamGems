@@ -450,6 +450,130 @@ delete from public.photos where id in ('40000000-0000-0000-0000-0000000000a2',
   '40000000-0000-0000-0000-0000000000b2', '40000000-0000-0000-0000-0000000000b3');
 
 -------------------------------------------------------------------------------
+-- Videos and voice notes: rows in the photos table, under the same rules
+-------------------------------------------------------------------------------
+select pg_temp.as_admin();
+select ok((select 'audio/mp4' = any(allowed_mime_types) and 'image/jpeg' = any(allowed_mime_types)
+           from storage.buckets where id = 'photos'), 'the photos bucket takes photos and voice notes');
+select ok((select public = false from storage.buckets where id = 'photos'), 'the photos bucket is still private');
+
+-- The owner adds a video and a voice note to the Private memory (a) and the
+-- Family memory (b).
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select lives_ok(
+  $$ insert into public.photos (id, memory_id, storage_path, thumb_path, kind, duration_ms) values
+     ('40000000-0000-0000-0000-0000000000c1', '30000000-0000-0000-0000-00000000000a',
+      (select f from t) || '/30000000-0000-0000-0000-00000000000a/v1.mp4',
+      (select f from t) || '/30000000-0000-0000-0000-00000000000a/v1-preview.jpg', 'video', 30000),
+     ('40000000-0000-0000-0000-0000000000c2', '30000000-0000-0000-0000-00000000000a',
+      (select f from t) || '/30000000-0000-0000-0000-00000000000a/n1.m4a', null, 'voice', 60000),
+     ('40000000-0000-0000-0000-0000000000c3', '30000000-0000-0000-0000-00000000000b',
+      (select f from t) || '/30000000-0000-0000-0000-00000000000b/v2.mov', null, 'video', 59000),
+     ('40000000-0000-0000-0000-0000000000c4', '30000000-0000-0000-0000-00000000000b',
+      (select f from t) || '/30000000-0000-0000-0000-00000000000b/n2.webm', null, 'voice', 1000) $$,
+  'owner: can add videos and voice notes');
+select lives_ok(
+  $$ insert into storage.objects (bucket_id, name) values
+     ('photos', (select f from t) || '/30000000-0000-0000-0000-00000000000a/n1.m4a'),
+     ('photos', (select f from t) || '/30000000-0000-0000-0000-00000000000b/n2.webm') $$,
+  'owner: can upload the voice note files');
+create temp view media with (security_invoker = true) as
+  select id::text from public.photos where kind <> 'photo';
+create temp view voice_files with (security_invoker = true) as
+  select name from storage.objects where bucket_id = 'photos' and (name like '%.m4a' or name like '%.webm');
+grant select on media, voice_files to authenticated, anon;
+
+select is((select count(*)::int from media), 4, 'owner: sees all videos and voice notes');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
+select is((select count(*)::int from media), 4, 'editor: sees all videos and voice notes');
+select is((select count(*)::int from voice_files), 2, 'editor: can open both voice note files');
+select throws_ok(
+  $$ insert into public.photos (memory_id, storage_path, kind, duration_ms) values
+     ('30000000-0000-0000-0000-00000000000b', (select f from t) || '/30000000-0000-0000-0000-00000000000b/v9.mp4', 'video', 1000) $$,
+  '42501', null, 'editor: cannot add a video to the owner''s memory');
+select is(pg_temp.changed($q$ delete from public.photos where kind <> 'photo' $q$), 0,
+  'editor: cannot remove the owner''s videos or voice notes');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+select results_eq($$ select id from media order by id $$,
+  $$ values ('40000000-0000-0000-0000-0000000000c3'), ('40000000-0000-0000-0000-0000000000c4') $$,
+  'viewer: sees only the video and voice note of the Family memory');
+select results_eq($$ select name from voice_files $$,
+  $$ select (select f from t) || '/30000000-0000-0000-0000-00000000000b/n2.webm' $$,
+  'viewer: can open only the Family memory''s voice note file');
+select throws_ok(
+  $$ insert into public.photos (memory_id, storage_path, kind, duration_ms) values
+     ('30000000-0000-0000-0000-00000000000b', (select f from t) || '/30000000-0000-0000-0000-00000000000b/n9.m4a', 'voice', 1000) $$,
+  '42501', null, 'viewer: cannot add a voice note');
+select set_config('storage.allow_delete_query', 'true', true);
+select is(pg_temp.changed($q$ delete from storage.objects where name like '%.webm' or name like '%.m4a' $q$), 0,
+  'viewer: cannot delete voice note files');
+select set_config('storage.allow_delete_query', 'false', true);
+select is(pg_temp.changed($q$ delete from public.photos where kind <> 'photo' $q$), 0,
+  'viewer: cannot remove videos or voice notes');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000f0');
+select is((select count(*)::int from media), 0, 'another family: sees none of our videos or voice notes');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+select is((select count(*)::int from media), 0, 'stranger: sees no videos or voice notes');
+select is((select count(*)::int from voice_files), 0, 'stranger: can open no voice note files');
+select pg_temp.as_anon();
+select is((select count(*)::int from voice_files), 0, 'signed out: can open no voice note files');
+
+-- Limits.
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select throws_ok(
+  $$ insert into public.photos (memory_id, storage_path, kind, duration_ms) values
+     ('30000000-0000-0000-0000-00000000000b', (select f from t) || '/30000000-0000-0000-0000-00000000000b/n3.m4a', 'voice', 1000) $$,
+  '23505', null, 'only one voice note per memory');
+select throws_ok(
+  $$ insert into public.photos (memory_id, storage_path, kind, duration_ms) values
+     ('30000000-0000-0000-0000-00000000000c', (select f from t) || '/30000000-0000-0000-0000-00000000000c/long.mp4', 'video', 61001) $$,
+  '23514', null, 'videos are at most about a minute');
+select throws_ok(
+  $$ insert into public.photos (memory_id, storage_path, kind, duration_ms) values
+     ('30000000-0000-0000-0000-00000000000c', (select f from t) || '/30000000-0000-0000-0000-00000000000c/long.m4a', 'voice', 121001) $$,
+  '23514', null, 'voice notes are at most about two minutes');
+select throws_ok(
+  $$ insert into public.photos (memory_id, storage_path, kind) values
+     ('30000000-0000-0000-0000-00000000000c', (select f from t) || '/30000000-0000-0000-0000-00000000000c/nolength.mp4', 'video') $$,
+  '23514', null, 'a video needs its length');
+select throws_ok(
+  $$ insert into public.photos (memory_id, storage_path, kind, duration_ms) values
+     ('30000000-0000-0000-0000-00000000000c', (select f from t) || '/30000000-0000-0000-0000-00000000000c/x.jpg', 'video', 1000) $$,
+  '23514', null, 'a video file must be .mp4 or .mov');
+select throws_ok(
+  $$ insert into public.photos (memory_id, storage_path, kind, duration_ms, thumb_path) values
+     ('30000000-0000-0000-0000-00000000000c', (select f from t) || '/30000000-0000-0000-0000-00000000000c/x.m4a', 'voice', 1000,
+      (select f from t) || '/30000000-0000-0000-0000-00000000000c/x-preview.jpg') $$,
+  '23514', null, 'a voice note has no preview picture');
+select throws_ok(
+  $$ insert into public.photos (memory_id, storage_path, duration_ms) values
+     ('30000000-0000-0000-0000-00000000000c', (select f from t) || '/30000000-0000-0000-0000-00000000000c/x.jpg', 1000) $$,
+  '23514', null, 'a photo has no length');
+select lives_ok(
+  $$ insert into public.photos (memory_id, storage_path, kind, duration_ms) values
+     ('30000000-0000-0000-0000-00000000000b', (select f from t) || '/30000000-0000-0000-0000-00000000000b/v3.mp4', 'video', 1000),
+     ('30000000-0000-0000-0000-00000000000b', (select f from t) || '/30000000-0000-0000-0000-00000000000b/v4.mp4', 'video', 1000) $$,
+  'a memory can have 3 videos');
+select throws_ok(
+  $$ insert into public.photos (memory_id, storage_path, kind, duration_ms) values
+     ('30000000-0000-0000-0000-00000000000b', (select f from t) || '/30000000-0000-0000-0000-00000000000b/v5.mp4', 'video', 1000) $$,
+  'P0001', null, '...but not a 4th');
+select throws_ok(
+  $$ update public.photos set kind = 'photo', duration_ms = null where id = '40000000-0000-0000-0000-0000000000c3' $$,
+  'P0001', null, 'a video cannot be turned into something else later');
+select throws_ok(
+  $$ update public.photos set duration_ms = 2000 where id = '40000000-0000-0000-0000-0000000000c4' $$,
+  'P0001', null, 'a voice note''s length cannot be changed later');
+select set_config('storage.allow_delete_query', 'true', true);
+select is(pg_temp.changed($q$ delete from storage.objects where name like '%.webm' or name like '%.m4a' $q$), 2,
+  'owner: can delete voice note files');
+select set_config('storage.allow_delete_query', 'false', true);
+select is(pg_temp.changed($q$ delete from public.photos where kind <> 'photo' $q$), 6,
+  'owner: can remove videos and voice notes');
+select pg_temp.as_admin();
+
+
+-------------------------------------------------------------------------------
 -- Changing access: only the owner switches people between viewer and editor,
 -- and the new access applies straight away
 -------------------------------------------------------------------------------

@@ -91,6 +91,8 @@ async function HomeContent({ searchParams }: { searchParams: PageProps<"/">["sea
                   )}
                   <span className="px-1 font-medium">
                     {yearsAgo(now, m.date)}
+                    {m.video && <span className="ml-2" aria-label="Video">▶</span>}
+                    {m.voice && <span className="ml-2" aria-label="Has a voice note">🎙</span>}
                     {m.visibility === "private" && <span className="ml-2 text-sm font-normal text-stone-500">🔒 Private</span>}
                   </span>
                   <span className="-mt-2 px-1 text-sm text-stone-500">{longDate(m.date)}</span>
