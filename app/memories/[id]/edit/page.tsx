@@ -5,6 +5,7 @@ import { today } from "@/lib/age";
 import { FAMILY_TIME_ZONE, getMyFamily } from "@/lib/family";
 import { isUuid } from "@/lib/memory-input";
 import { getMemory } from "@/lib/memories";
+import { videosReady } from "@/lib/video-store";
 import { MemoryForm } from "../../memory-form";
 
 export default function EditMemoryPage({ params }: PageProps<"/memories/[id]/edit">) {
@@ -30,13 +31,15 @@ async function EditMemory({ id }: { id: string }) {
     <MemoryForm
       kids={data ?? []}
       today={today(FAMILY_TIME_ZONE)}
+      videos={videosReady()}
       memory={{
         id: memory.id,
         date: memory.date,
         note: memory.note,
         visibility: memory.visibility,
         childIds: memory.children.map((c) => c.id),
-        photos: memory.photos.map((p) => ({ id: p.id, url: p.small })),
+        photos: memory.photos.map((p) => ({ id: p.id, url: p.small, kind: p.kind, durationMs: p.durationMs })),
+        voice: memory.voice,
         location: memory.location,
       }}
     />

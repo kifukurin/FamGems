@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { today } from "@/lib/age";
 import { canWrite, FAMILY_TIME_ZONE, getMyFamily } from "@/lib/family";
+import { videosReady } from "@/lib/video-store";
 import { MemoryForm } from "../memory-form";
 
 export default function NewMemoryPage() {
@@ -21,5 +22,5 @@ async function NewMemory() {
   const me = await getMyFamily();
   if (!me?.familyId || !canWrite(me.role)) redirect("/");
   const { data } = await me.supabase.from("children").select("id, name").order("birthdate");
-  return <MemoryForm kids={data ?? []} today={today(FAMILY_TIME_ZONE)} />;
+  return <MemoryForm kids={data ?? []} today={today(FAMILY_TIME_ZONE)} videos={videosReady()} />;
 }

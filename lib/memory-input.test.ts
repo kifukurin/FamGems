@@ -60,3 +60,31 @@ test("location: a place, a removal, or no change", () => {
     assert.equal(typeof checkMemoryInput({ ...good, location }, 2026), "string", JSON.stringify(location));
   }
 });
+
+test("videos and voice notes", () => {
+  const photo = { width: 100, height: 80, bytes: 1000, takenAt: null };
+  const video = { kind: "video", type: "video/quicktime", width: 1920, height: 1080, bytes: 50_000_000, takenAt: "2025-06-01T01:15:00Z", previewBytes: 30000, durationMs: 42000 };
+  const voice = { kind: "voice", type: "audio/mp4", bytes: 500_000, durationMs: 90000, width: 5, height: 5, takenAt: "2025-06-01T01:15:00Z", previewBytes: 9 };
+  const ok = checkMemoryInput({ ...good, newPhotos: [photo, video, voice] }, 2026);
+  assert.ok(typeof ok !== "string");
+  assert.deepEqual(ok.newPhotos.map((p) => p.kind), ["photo", "video", "voice"]);
+  assert.equal(ok.newPhotos[0].type, "image/jpeg");
+  assert.equal(ok.newPhotos[1].durationMs, 42000);
+  // A voice note has no size on screen, preview or date of its own.
+  assert.deepEqual([ok.newPhotos[2].width, ok.newPhotos[2].previewBytes, ok.newPhotos[2].takenAt], [null, null, null]);
+
+  const bad = (p: object) => checkMemoryInput({ ...good, newPhotos: [p] }, 2026);
+  assert.equal(bad({ ...video, durationMs: 75000 }), "Videos can be up to 1 minute.");
+  assert.equal(bad({ ...video, durationMs: undefined }), "Videos can be up to 1 minute.");
+  assert.equal(bad({ ...voice, durationMs: 130000 }), "Voice notes can be up to 2 minutes.");
+  assert.equal(bad({ ...video, type: "video/x-msvideo" }), "That kind of video can't be added.");
+  assert.equal(bad({ ...video, bytes: 600 * 1024 * 1024 }), "That video is too big to upload.");
+  assert.equal(typeof bad({ ...voice, type: "text/html" }), "string");
+  assert.equal(typeof bad({ ...video, kind: "script" }), "string");
+  assert.equal(checkMemoryInput({ ...good, newPhotos: [video, video, video, video] }, 2026), "Up to 3 videos per memory.");
+  assert.equal(checkMemoryInput({ ...good, newPhotos: [voice, voice] }, 2026), "One voice note per memory.");
+  assert.equal(checkMemoryInput({ ...good, newPhotos: [...Array(9).fill(photo), video, video] }, 2026),
+    `Up to ${MAX_PHOTOS} photos and videos per memory.`);
+  // A voice note doesn't count towards the 10.
+  assert.ok(typeof checkMemoryInput({ ...good, newPhotos: [...Array(8).fill(photo), video, video, voice] }, 2026) !== "string");
+});

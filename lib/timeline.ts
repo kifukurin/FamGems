@@ -8,6 +8,8 @@ export type TimelineItem = {
   note: string;
   visibility: "private" | "family";
   picture: string | null; // a short-lived link to the small preview
+  video: boolean; // the picture is a video's (shows a ▶)
+  voice: boolean; // has a voice note (shows a 🎙)
   ages: { name: string; age: string }[];
   reactions: { emoji: string; count: number }[]; // only ones someone chose
 };

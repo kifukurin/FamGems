@@ -45,6 +45,10 @@ jobs:
       AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
       HEALTHCHECK_URL: ${{ secrets.HEALTHCHECK_URL }}
+      # The video bucket (optional until videos are switched on).
+      VIDEO_BUCKET_URL: ${{ secrets.VIDEO_BUCKET_URL }}
+      VIDEO_ACCESS_KEY_ID: ${{ secrets.VIDEO_ACCESS_KEY_ID }}
+      VIDEO_SECRET_ACCESS_KEY: ${{ secrets.VIDEO_SECRET_ACCESS_KEY }}
     steps:
       - name: Tell Healthchecks.io the job has started
         run: |
@@ -70,7 +74,7 @@ jobs:
           echo "Accounts deleted: $deleted"
       - name: Back up the database
         run: scripts/backup-database.sh "daily/$(date -u +%F)/database.tar.gz"
-      - name: Back up photo files
+      - name: Back up photo, voice note and video files
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/nightly-photos.mts
       - name: Restore drill (Sundays, or when asked)
         env:

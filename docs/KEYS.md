@@ -19,6 +19,8 @@ Used only on Vercel's server, never sent to phones.
 | `RESEND_API_KEY` | Production, Preview | Sends invitation emails from our domain | Resend → API Keys → create a key with "Sending access" for our domain only; update Vercel; delete the old key |
 | `EMAIL_FROM` | Production, Preview | The sender, e.g. `AppName <hello@our-domain>` (not secret, but personal) | Edit it |
 | `CRON_SECRET` | Production | The password Vercel's hourly schedule sends to `/api/reminders`, so nobody else can trigger reminder emails. A random string of 32+ characters. | Generate a new random string, update it in Vercel, redeploy |
+| `VIDEO_BUCKET_URL` | Production | The private video bucket's S3 address, `https://<account id>.r2.cloudflarestorage.com/<bucket>` (Cloudflare → R2 → the bucket → Settings → S3 API). Without it, videos are switched off. | Only changes if the bucket is replaced |
+| `VIDEO_ACCESS_KEY_ID`, `VIDEO_SECRET_ACCESS_KEY` | Production | A Cloudflare R2 token with "Object Read & Write" on the **video bucket only**. The server uses it to hand out 10-minute upload and watch links, and to delete videos. Never sent to phones. | Cloudflare → R2 → Manage API tokens → create a new one for the video bucket, update Vercel (and the `nightly` environment), redeploy, then delete the old token |
 
 ## GitHub environments (Settings → Environments)
 Each environment has its own copy of these names. `test` holds the test
@@ -46,4 +48,5 @@ Values are copies of the family project's ones above.
 | `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | Download photo files to back them up | As above (update `production` and Vercel too) |
 | `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Write, list and tidy the private backup bucket | As above (update `production` too) |
 | `HEALTHCHECK_URL` | The Healthchecks.io ping address ("done" / "failed") | Healthchecks.io → the check → copy its ping URL. Harmless if leaked. |
+| `VIDEO_BUCKET_URL`, `VIDEO_ACCESS_KEY_ID`, `VIDEO_SECRET_ACCESS_KEY` | Copy new videos into the backup bucket (`videos/`), and keep deleted ones aside 30 days. Optional until videos are switched on. | The same values as in Vercel |
 

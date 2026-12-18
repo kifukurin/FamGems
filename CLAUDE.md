@@ -16,6 +16,11 @@ Commits must use a no-reply author email.
 - Photo FILES are stripped of location/EXIF on the device before upload.
   So are their small timeline previews (photos.thumb_path), which follow
   exactly the same privacy rules as the photo itself.
+- Videos and voice notes are rows in the photos table (kind = video/voice)
+  and follow exactly the same privacy rules. Video FILES are cleaned of
+  location/metadata on the device before upload (lib/video.ts) and live in
+  a private R2 bucket; the server signs a 10-minute link only after looking
+  the row up as the signed-in person. Voice notes are recorded in the app.
 - A memory's place (read from its photo on the device) is stored only in
   memory_locations: owners and editors can see it, viewers never can, and
   it can be removed. (Owner's decision, Step 4.)
